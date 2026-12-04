@@ -1,0 +1,60 @@
+// Package run executes external commands behind an interface, so the jj, gh,
+// herdr and td clients can be exercised against fakes in tests.
+package run
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+// Cmd describes one command invocation.
+type Cmd struct {
+	Dir  string
+	Name string
+	Args []string
+	// Show sends the command's output to the user's stderr instead of
+	// capturing it.
+	Show bool
+}
+
+func (c Cmd) String() string {
+	return strings.TrimSpace(c.Name + " " + strings.Join(c.Args, " "))
+}
+
+// Runner runs a command and returns its stdout.
+type Runner interface {
+	Run(Cmd) (string, error)
+}
+
+// Func adapts a function to a Runner.
+type Func func(Cmd) (string, error)
+
+func (f Func) Run(c Cmd) (string, error) { return f(c) }
+
+// Exec runs commands for real. Stdin is always /dev/null: nothing here is
+// interactive, and a detached process must not compete for a terminal.
+type Exec struct{}
+
+func (Exec) Run(c Cmd) (string, error) {
+	cmd := exec.Command(c.Name, c.Args...)
+	cmd.Dir = c.Dir
+	var stdout, stderr bytes.Buffer
+	if c.Show {
+		cmd.Stdout = os.Stderr
+		cmd.Stderr = os.Stderr
+	} else {
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+	}
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = strings.TrimSpace(stdout.String())
+		}
+		return stdout.String(), fmt.Errorf("%s: %w: %s", c, err, msg)
+	}
+	return stdout.String(), nil
+}

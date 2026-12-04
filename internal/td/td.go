@@ -1,0 +1,73 @@
+// Package td wraps the td task CLI calls td-review needs.
+package td
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"ai-ws/internal/run"
+)
+
+// TD runs td in Dir, which selects the task database.
+type TD struct {
+	R   run.Runner
+	Dir string
+}
+
+type Task struct {
+	ID     string   `json:"id"`
+	Title  string   `json:"title"`
+	Status string   `json:"status"`
+	Labels []string `json:"labels"`
+}
+
+// Label returns the value of the task's first `key:value` label.
+func (t Task) Label(key string) string {
+	for _, l := range t.Labels {
+		if v, ok := strings.CutPrefix(l, key+":"); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+func (t TD) json(v any, args ...string) error {
+	out, err := t.R.Run(run.Cmd{Dir: t.Dir, Name: "td", Args: append(args, "--json")})
+	var failure struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	// td reports errors as JSON on stdout.
+	if json.Unmarshal([]byte(out), &failure) == nil && failure.Error.Message != "" {
+		return errors.New(failure.Error.Message)
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal([]byte(out), v); err != nil {
+		return fmt.Errorf("td %s: %w", strings.Join(args, " "), err)
+	}
+	return nil
+}
+
+func (t TD) Show(id string) (Task, error) {
+	var task Task
+	err := t.json(&task, "show", id)
+	return task, err
+}
+
+// WithLabel lists every task, closed included, carrying label.
+func (t TD) WithLabel(label string) ([]Task, error) {
+	var tasks []Task
+	err := t.json(&tasks, "list", "--all", "--limit", "0", "--labels", label)
+	return tasks, err
+}
+
+func (t TD) InReview() ([]Task, error) {
+	var tasks []Task
+	err := t.json(&tasks, "in-review")
+	return tasks, err
+}

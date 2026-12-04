@@ -1,0 +1,95 @@
+package ws_test
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"ai-ws/internal/state"
+	"ai-ws/internal/testrepo"
+	"ai-ws/internal/ws"
+)
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func TestRemoveKeepsUnsnapshottedWork(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Write("w1", "unsaved.txt", "draft\n")
+
+	if err := e.Repo().Remove("w1"); !errors.Is(err, ws.ErrDirty) {
+		t.Fatalf("err = %v, want ErrDirty", err)
+	}
+	if !exists(e.WS("w1") + "/unsaved.txt") {
+		t.Fatal("unsaved file deleted")
+	}
+}
+
+func TestRemoveStopsWhenForgetFails(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+	e.Fail["workspace forget"] = true
+
+	if err := e.Repo().Remove("w1"); err == nil {
+		t.Fatal("Remove succeeded although forget failed")
+	}
+	if !exists(e.WS("w1")) {
+		t.Fatal("directory deleted although forget failed")
+	}
+	if len(e.Called("herdr", "tab close")) != 0 {
+		t.Fatal("tab closed although the workspace was kept")
+	}
+}
+
+func TestRemoveCleanWorkspace(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+
+	if err := e.Repo().Remove("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(e.WS("w1")) || len(e.Called("herdr", "tab close")) != 1 {
+		t.Fatal("clean workspace not removed with its tab")
+	}
+}
+
+func TestDeliver(t *testing.T) {
+	e := testrepo.New(t)
+	repo := e.Repo()
+	queue := func(name, text string) {
+		if err := e.Store.Enqueue(state.Message{Repo: repo.Root, Name: name, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.Tab("busy", "working")
+	e.Tab("free", "idle")
+	queue("busy", "for busy")
+	queue("free", "first")
+	queue("free", "second")
+	queue("gone", "for gone")
+
+	if err := ws.Deliver(e.Store, repo.Herdr); err != nil {
+		t.Fatal(err)
+	}
+	prompts := e.Called("herdr", "agent prompt")
+	if len(prompts) != 1 || !strings.Contains(prompts[0], "first") {
+		t.Fatalf("prompts = %v, want only the idle agent's oldest message", prompts)
+	}
+	if n := e.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "for gone") {
+		t.Fatalf("notifications = %v, want the message for the missing agent", n)
+	}
+	var left []string
+	msgs, _ := e.Store.Pending()
+	for _, m := range msgs {
+		left = append(left, m.Text)
+	}
+	if strings.Join(left, ",") != "for busy,second" {
+		t.Fatalf("still queued = %v", left)
+	}
+}

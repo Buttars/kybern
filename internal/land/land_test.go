@@ -1,0 +1,213 @@
+package land_test
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"ai-ws/internal/gh"
+	"ai-ws/internal/land"
+	"ai-ws/internal/run"
+	"ai-ws/internal/testrepo"
+)
+
+func lander(e *testrepo.Env) *land.Lander {
+	repo := e.Repo()
+	return &land.Lander{Repo: repo, GH: gh.GH{R: e.Runner(), Dir: repo.Root}}
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func TestPRKeepsAgentAndIsIdempotent(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+	l := lander(e)
+
+	if err := l.Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.PRs) != 1 {
+		t.Fatalf("PRs = %d, want 1", len(e.PRs))
+	}
+	if !exists(e.WS("w1")) {
+		t.Fatal("workspace removed while its PR is open")
+	}
+	if got := e.Called("herdr", "tab close"); len(got) != 0 {
+		t.Fatalf("tab closed: %v", got)
+	}
+	prompts := e.Called("herdr", "agent prompt")
+	if len(prompts) != 1 || !strings.Contains(prompts[0], "pull/1") || !strings.Contains(prompts[0], land.Marker) {
+		t.Fatalf("prompts = %v, want one with the PR link and reply marker", prompts)
+	}
+	rec, err := e.Store.LoadPR(e.Root, "w1")
+	if err != nil || rec == nil || rec.Number != 1 {
+		t.Fatalf("PR record = %+v, %v", rec, err)
+	}
+
+	// Each closed task fires the hook; later ones must not repeat anything.
+	e.Tab("w1", "idle")
+	notifications := len(e.Called("herdr", "notification"))
+	for range 2 {
+		if err := l.Land("w1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(e.PRs) != 1 || len(e.Called("gh", "pr create")) != 1 {
+		t.Fatal("repeated landing opened another PR")
+	}
+	if got := len(e.Called("herdr", "agent prompt")); got != 1 {
+		t.Fatalf("prompts after repeats = %d, want 1", got)
+	}
+	if got := len(e.Called("herdr", "notification")); got != notifications {
+		t.Fatalf("repeated landing notified again")
+	}
+}
+
+func TestPushRemovesWorkspaceOnce(t *testing.T) {
+	e := testrepo.New(t)
+	e.JJ("config", "set", "--repo", "ai-ws.land", "push")
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+	l := lander(e)
+
+	if err := l.Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Log("master"); !slices.Equal(got, []string{"w1 work"}) {
+		t.Fatalf("master = %v", got)
+	}
+	if e.RemoteHead("master") == "" || exists(e.WS("w1")) {
+		t.Fatal("push did not reach the remote or the workspace was kept")
+	}
+	if got := e.Called("herdr", "tab close"); len(got) != 1 {
+		t.Fatalf("tab closes = %v", got)
+	}
+	notifications := len(e.Called("herdr", "notification"))
+	if err := l.Land("w1"); err != nil {
+		t.Fatalf("second landing: %v", err)
+	}
+	if got := len(e.Called("herdr", "notification")); got != notifications {
+		t.Fatal("second landing of a pushed bookmark notified")
+	}
+}
+
+func TestPushFromInsideWorkspace(t *testing.T) {
+	e := testrepo.New(t)
+	e.JJ("config", "set", "--repo", "ai-ws.land", "push")
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	t.Chdir(e.WS("w1"))
+
+	if err := lander(e).Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	cwd, _ := os.Getwd()
+	if cwd != e.Root || exists(e.WS("w1")) {
+		t.Fatalf("cwd = %s, workspace exists = %v", cwd, exists(e.WS("w1")))
+	}
+}
+
+func TestUncommittedChangesKeepWorkspace(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "working")
+	// Written but never seen by jj: only a snapshot reveals it.
+	e.Write("w1", "unsaved.txt", "draft\n")
+
+	err := lander(e).Land("w1")
+	if !errors.Is(err, land.ErrNotLanded) {
+		t.Fatalf("err = %v, want ErrNotLanded", err)
+	}
+	if !exists(e.WS("w1") + "/unsaved.txt") {
+		t.Fatal("unsaved file lost")
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("PR opened despite uncommitted changes")
+	}
+	// The agent is busy, so the message waits in the queue.
+	msgs, _ := e.Store.Pending()
+	if len(msgs) != 1 || !strings.Contains(msgs[0].Text, "uncommitted") {
+		t.Fatalf("queued = %+v", msgs)
+	}
+}
+
+func TestConflictRevertsOnlyTheRebase(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("c1", "master", "a.txt", "mine\n")
+	e.Workspace("other", "master", "o.txt", "o\n")
+	e.JJ("new", "master", "-m", "trunk side")
+	e.Write("", "a.txt", "theirs\n")
+	e.JJ("bookmark", "set", "master", "-r", "@")
+	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	before := e.JJ("log", "--no-graph", "--ignore-working-copy", "-r", `bookmarks(exact:"c1")`, "-T", "commit_id")
+
+	// An agent commits in another workspace between the rebase and its undo.
+	e.Hook = func(c run.Cmd) {
+		if slices.Contains(c.Args, "rebase") {
+			e.Hook = nil
+			e.Sh(e.WS("other"), "jj", "describe", "-m", "concurrent work")
+		}
+	}
+	err := lander(e).Land("c1")
+	if !errors.Is(err, land.ErrNotLanded) {
+		t.Fatalf("err = %v, want ErrNotLanded", err)
+	}
+	after := e.JJ("log", "--no-graph", "--ignore-working-copy", "-r", `bookmarks(exact:"c1")`, "-T", "commit_id")
+	if after != before {
+		t.Fatal("conflicting rebase not undone")
+	}
+	if got := e.Log(`"other"@`); !slices.Equal(got, []string{"concurrent work"}) {
+		t.Fatalf("concurrent commit lost: %v", got)
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("PR opened for a conflicting bookmark")
+	}
+}
+
+func TestStackedLandsAfterSquashedParent(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("s1", "master", "s1a.txt", "a\n")
+	e.Commit("s1", "s1b.txt", "b\n")
+	e.JJ("bookmark", "set", "s1", "-r", `"s1"@-`)
+	e.Workspace("s2", "s1", "s2.txt", "two\n")
+	e.Tab("s1", "idle")
+	e.Tab("s2", "idle")
+	l := lander(e)
+
+	if err := l.Land("s2"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("stacked bookmark opened a PR before its parent landed")
+	}
+	if err := l.Land("s1"); err != nil {
+		t.Fatal(err)
+	}
+
+	// GitHub squash-merges s1: one new trunk commit with s1's changes.
+	e.JJ("new", "master", "-m", "s1 squashed")
+	e.Write("", "s1a.txt", "a\n")
+	e.Write("", "s1b.txt", "b\n")
+	e.JJ("bookmark", "set", "master", "-r", "@")
+	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	e.JJ("new")
+	e.PRs[1].State = "MERGED"
+
+	if err := l.Merged("s1"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(e.WS("s1")) {
+		t.Fatal("merged parent's workspace kept")
+	}
+	if got := e.Log(`::bookmarks(exact:"s2") ~ ::master`); !slices.Equal(got, []string{"s2 work"}) {
+		t.Fatalf("s2 lands with %v, want only its own commit", got)
+	}
+	if len(e.PRs) != 2 {
+		t.Fatalf("PRs = %d, want s2's opened after the merge", len(e.PRs))
+	}
+}

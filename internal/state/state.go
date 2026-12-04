@@ -1,0 +1,281 @@
+// Package state keeps ai-ws's records under $XDG_STATE_HOME/ai-ws: locks, the
+// PRs being followed, bookmarks waiting on a parent, and queued agent messages.
+package state
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+)
+
+type Store struct {
+	Root string
+}
+
+// Default is the store under $XDG_STATE_HOME (or ~/.local/state).
+func Default() Store {
+	base := os.Getenv("XDG_STATE_HOME")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".local", "state")
+	}
+	return Store{Root: filepath.Join(base, "ai-ws")}
+}
+
+func (s Store) path(parts ...string) string {
+	return filepath.Join(append([]string{s.Root}, parts...)...)
+}
+
+// Lock takes an exclusive lock on key, waiting for any holder. The lock is
+// released by the returned function or when the process exits.
+func (s Store) Lock(key string) (func(), error) {
+	unlock, _, err := s.lock(key, true)
+	return unlock, err
+}
+
+// TryLock takes the lock only when nobody holds it.
+func (s Store) TryLock(key string) (unlock func(), ok bool, err error) {
+	return s.lock(key, false)
+}
+
+func (s Store) lock(key string, wait bool) (func(), bool, error) {
+	p := s.path("locks", key+".lock")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return nil, false, err
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, false, err
+	}
+	how := syscall.LOCK_EX
+	if !wait {
+		how |= syscall.LOCK_NB
+	}
+	if err := syscall.Flock(int(f.Fd()), how); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return func() { f.Close() }, true, nil
+}
+
+func (s Store) write(p string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// read decodes p into v and reports whether it existed.
+func (s Store) read(p string, v any) (bool, error) {
+	data, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := json.Unmarshal(data, v); err != nil {
+		return false, fmt.Errorf("%s: %w", p, err)
+	}
+	return true, nil
+}
+
+func (s Store) list(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+			files = append(files, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Strings(files)
+	return files, nil
+}
+
+// PR is a pull request being followed until it merges.
+type PR struct {
+	Repo   string `json:"repo"` // default workspace root
+	Name   string `json:"name"` // bookmark
+	Number int    `json:"number"`
+	URL    string `json:"url"`
+	Head   string `json:"head"`
+	// SeenAt is the newest review activity already relayed to the agent.
+	SeenAt string `json:"seen_at"`
+	// FailingHead is the head whose failing checks were already relayed.
+	FailingHead string `json:"failing_head"`
+}
+
+func (s Store) prPath(repo, name string) string {
+	return s.path("prs", filepath.Base(repo), name+".json")
+}
+
+func (s Store) SavePR(pr PR) error { return s.write(s.prPath(pr.Repo, pr.Name), pr) }
+
+func (s Store) LoadPR(repo, name string) (*PR, error) {
+	var pr PR
+	ok, err := s.read(s.prPath(repo, name), &pr)
+	if !ok || err != nil {
+		return nil, err
+	}
+	return &pr, nil
+}
+
+func (s Store) DeletePR(repo, name string) error {
+	return ignoreMissing(os.Remove(s.prPath(repo, name)))
+}
+
+// PRs lists every followed PR across repos.
+func (s Store) PRs() ([]PR, error) {
+	repos, err := os.ReadDir(s.path("prs"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var prs []PR
+	for _, r := range repos {
+		files, err := s.list(s.path("prs", r.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			var pr PR
+			if _, err := s.read(f, &pr); err != nil {
+				return nil, err
+			}
+			prs = append(prs, pr)
+		}
+	}
+	return prs, nil
+}
+
+// Waiting is a bookmark whose landing waits for bookmarks below it.
+type Waiting struct {
+	Name    string   `json:"name"`
+	Parents []string `json:"parents"`
+	// Base is the commit the bookmark forked from a parent that was merged
+	// without its own commits reaching trunk (a squash). Landing rebases only
+	// the commits after it.
+	Base string `json:"base,omitempty"`
+}
+
+func (s Store) waitingPath(repo, name string) string {
+	return s.path("waiting", filepath.Base(repo), name+".json")
+}
+
+func (s Store) SaveWaiting(repo string, w Waiting) error {
+	return s.write(s.waitingPath(repo, w.Name), w)
+}
+
+func (s Store) LoadWaiting(repo, name string) (*Waiting, error) {
+	var w Waiting
+	ok, err := s.read(s.waitingPath(repo, name), &w)
+	if !ok || err != nil {
+		return nil, err
+	}
+	return &w, nil
+}
+
+func (s Store) DeleteWaiting(repo, name string) error {
+	return ignoreMissing(os.Remove(s.waitingPath(repo, name)))
+}
+
+func (s Store) WaitingOn(repo, parent string) ([]Waiting, error) {
+	files, err := s.list(s.path("waiting", filepath.Base(repo)))
+	if err != nil {
+		return nil, err
+	}
+	var out []Waiting
+	for _, f := range files {
+		var w Waiting
+		if _, err := s.read(f, &w); err != nil {
+			return nil, err
+		}
+		for _, p := range w.Parents {
+			if p == parent {
+				out = append(out, w)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// Landed records that a bookmark was pushed to trunk, so a repeated landing
+// (one close hook per task) is a quiet no-op.
+func (s Store) MarkLanded(repo, name string) error {
+	return s.write(s.path("landed", filepath.Base(repo), name+".json"), time.Now().UTC())
+}
+
+func (s Store) Landed(repo, name string) bool {
+	_, err := os.Stat(s.path("landed", filepath.Base(repo), name+".json"))
+	return err == nil
+}
+
+// Message is a prompt queued for the agent in a workspace's tab.
+type Message struct {
+	Repo   string    `json:"repo"`
+	Name   string    `json:"name"`
+	Text   string    `json:"text"`
+	Queued time.Time `json:"queued"`
+	file   string
+}
+
+func (s Store) Enqueue(m Message) error {
+	if m.Queued.IsZero() {
+		m.Queued = time.Now().UTC()
+	}
+	name := fmt.Sprintf("%d-%s-%s.json", m.Queued.UnixNano(), filepath.Base(m.Repo), m.Name)
+	return s.write(s.path("queue", name), m)
+}
+
+// Pending lists queued messages, oldest first.
+func (s Store) Pending() ([]Message, error) {
+	files, err := s.list(s.path("queue"))
+	if err != nil {
+		return nil, err
+	}
+	var out []Message
+	for _, f := range files {
+		var m Message
+		if _, err := s.read(f, &m); err != nil {
+			return nil, err
+		}
+		m.file = f
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func (s Store) Done(m Message) error { return ignoreMissing(os.Remove(m.file)) }
+
+func ignoreMissing(err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}

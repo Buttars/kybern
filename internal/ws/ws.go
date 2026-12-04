@@ -1,0 +1,190 @@
+// Package ws manages the jj workspaces ai-ws gives each agent: ../<repo>-NAME
+// with bookmark NAME and a herdr tab labelled "ai · <repo>-NAME".
+package ws
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"ai-ws/internal/herdr"
+	"ai-ws/internal/jj"
+	"ai-ws/internal/run"
+	"ai-ws/internal/state"
+)
+
+// ErrDirty means a workspace holds changes that are not in any bookmark.
+var ErrDirty = errors.New("workspace has uncommitted changes")
+
+type Repo struct {
+	Root  string // default workspace root
+	Name  string // basename of Root
+	JJ    jj.JJ  // runs in Root
+	Herdr herdr.Herdr
+	Store state.Store
+}
+
+// Open finds the repo containing dir, from any of its workspaces.
+func Open(r run.Runner, store state.Store, dir string) (*Repo, error) {
+	root, err := jj.JJ{R: r, Dir: dir}.WorkspaceRoot("default")
+	if err != nil {
+		return nil, err
+	}
+	return &Repo{
+		Root:  root,
+		Name:  filepath.Base(root),
+		JJ:    jj.JJ{R: r, Dir: root},
+		Herdr: herdr.Herdr{R: r},
+		Store: store,
+	}, nil
+}
+
+func (r *Repo) Dir(name string) string {
+	return filepath.Join(filepath.Dir(r.Root), r.Name+"-"+name)
+}
+
+func (r *Repo) TabLabel(name string) string { return "ai · " + r.Name + "-" + name }
+
+func (r *Repo) exists(name string) bool {
+	info, err := os.Stat(r.Dir(name))
+	return err == nil && info.IsDir()
+}
+
+// Notify tells the user; sound is "done" for news, "request" when they need to act.
+func (r *Repo) Notify(name, body, sound string) {
+	title := "ai-ws: " + name
+	fmt.Fprintf(os.Stderr, "%s: %s\n", title, body)
+	r.Herdr.Notify(title, body, sound)
+}
+
+// Clean snapshots NAME's workspace and reports whether its working copy is
+// empty. A missing workspace is clean. A workspace that cannot be snapshotted
+// (stale) is an error: its unrecorded files are invisible, so nothing may
+// treat it as clean.
+func (r *Repo) Clean(name string) (bool, error) {
+	if !r.exists(name) {
+		return true, nil
+	}
+	if err := r.JJ.In(r.Dir(name)).Snapshot(); err != nil {
+		return false, fmt.Errorf("can't snapshot %s (stale?): %w", r.Dir(name), err)
+	}
+	return r.JJ.Has(jj.WorkingCopy(name) + " & empty()")
+}
+
+// Remove forgets NAME's workspace, deletes its directory and closes its tab.
+// It is the only code that deletes a workspace, and it refuses unless the
+// workspace is verifiably clean. Closing the tab comes last: when the caller
+// runs inside that tab, it ends the caller.
+func (r *Repo) Remove(name string) error {
+	unlock, err := r.Store.Lock("ws-" + r.Name + "-" + name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	dir := r.Dir(name)
+	if r.exists(name) {
+		clean, err := r.Clean(name)
+		if err != nil {
+			return err
+		}
+		if !clean {
+			return ErrDirty
+		}
+		if cwd, err := os.Getwd(); err == nil && (cwd == dir || strings.HasPrefix(cwd, dir+string(os.PathSeparator))) {
+			if err := os.Chdir(r.Root); err != nil {
+				return err
+			}
+		}
+		if err := r.JJ.WorkspaceForget(name); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+	}
+	return r.CloseTab(name)
+}
+
+func (r *Repo) CloseTab(name string) error {
+	tab, err := r.Herdr.TabID(r.TabLabel(name))
+	if err != nil || tab == "" {
+		return err
+	}
+	return r.Herdr.CloseTab(tab)
+}
+
+// Create adds workspace NAME with bookmark NAME and opens an agent tab there.
+func (r *Repo) Create(name, herdrWorkspace, agent string) error {
+	dir := r.Dir(name)
+	if err := r.JJ.WorkspaceAdd(name, dir); err != nil {
+		return err
+	}
+	if err := r.JJ.BookmarkCreate(name, jj.WorkingCopy(name)); err != nil {
+		return err
+	}
+	return r.Herdr.OpenAgentTab(herdrWorkspace, dir, r.TabLabel(name), agent)
+}
+
+// Tell queues text for the agent in NAME's tab and delivers it now if the
+// agent is idle. A busy agent gets it from watchd once its turn ends; it may
+// be the very agent whose approval triggered this.
+func (r *Repo) Tell(name, text string) error {
+	if err := r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: text}); err != nil {
+		return err
+	}
+	return Deliver(r.Store, r.Herdr)
+}
+
+// Deliver sends each agent its oldest queued message if it is idle. A message
+// whose tab is gone goes to the user instead.
+func Deliver(store state.Store, h herdr.Herdr) error {
+	unlock, err := store.Lock("queue")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	msgs, err := store.Pending()
+	if err != nil {
+		return err
+	}
+	tried := map[string]bool{}
+	for _, m := range msgs {
+		key := m.Repo + "\x00" + m.Name
+		if tried[key] {
+			continue
+		}
+		tried[key] = true
+		repo := &Repo{Root: m.Repo, Name: filepath.Base(m.Repo), Herdr: h}
+		tab, err := h.TabID(repo.TabLabel(m.Name))
+		if err != nil {
+			return err
+		}
+		var agent *herdr.Agent
+		if tab != "" {
+			if agent, err = h.AgentInTab(tab); err != nil {
+				return err
+			}
+		}
+		if agent == nil {
+			repo.Notify(m.Name, "no agent to tell: "+m.Text, "request")
+			if err := store.Done(m); err != nil {
+				return err
+			}
+			continue
+		}
+		if !agent.Idle() {
+			continue
+		}
+		if err := h.Prompt(agent.PaneID, m.Text); err != nil {
+			// Kept for the next pass; the agent may have just turned busy.
+			fmt.Fprintf(os.Stderr, "ai-ws: prompting %s: %v\n", m.Name, err)
+			continue
+		}
+		if err := store.Done(m); err != nil {
+			return err
+		}
+	}
+	return nil
+}

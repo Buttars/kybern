@@ -1,0 +1,229 @@
+// Package review links td tasks to workspace bookmarks through their labels:
+// `bookmark:<name>`, plus `repo:<dir>` (a directory under ~/Projects) when the
+// bookmark lives in another repo than the task database.
+package review
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"ai-ws/internal/gh"
+	"ai-ws/internal/jj"
+	"ai-ws/internal/land"
+	"ai-ws/internal/run"
+	"ai-ws/internal/state"
+	"ai-ws/internal/td"
+	"ai-ws/internal/ws"
+)
+
+type Reviewer struct {
+	R        run.Runner
+	Store    state.Store
+	Projects string // ~/Projects
+	TD       td.TD  // runs where td-review was started
+}
+
+// Target is where a task's work lives.
+type Target struct {
+	Bookmark string
+	Repo     string // repo: label, "" for the current repo
+}
+
+func (t Target) Dir(projects, cwd string) (string, error) {
+	if t.Repo == "" {
+		return cwd, nil
+	}
+	if t.Repo == "." || t.Repo == ".." || strings.ContainsAny(t.Repo, `/\`) {
+		return "", fmt.Errorf("repo:%s is not a directory name under %s", t.Repo, projects)
+	}
+	dir := filepath.Join(projects, t.Repo)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("no repo at %s", dir)
+	}
+	return dir, nil
+}
+
+func targetOf(task td.Task) Target {
+	return Target{Bookmark: task.Label("bookmark"), Repo: task.Label("repo")}
+}
+
+// TaskTarget resolves a task to its bookmark.
+func (rv Reviewer) TaskTarget(id string) (Target, error) {
+	task, err := rv.TD.Show(id)
+	if err != nil {
+		return Target{}, err
+	}
+	t := targetOf(task)
+	if t.Bookmark == "" {
+		return t, fmt.Errorf("%s has no bookmark: label", id)
+	}
+	return t, nil
+}
+
+// Pick lets the user choose among the bookmarks of in-review tasks.
+func (rv Reviewer) Pick() (Target, error) {
+	tasks, err := rv.TD.InReview()
+	if err != nil {
+		return Target{}, err
+	}
+	groups := map[Target][]string{}
+	for _, task := range tasks {
+		if t := targetOf(task); t.Bookmark != "" {
+			groups[t] = append(groups[t], task.ID+" "+task.Title)
+		}
+	}
+	if len(groups) == 0 {
+		return Target{}, errors.New("no in-review task has a bookmark: label")
+	}
+	var lines []string
+	for t, titles := range groups {
+		lines = append(lines, t.Bookmark+"\t"+t.Repo+"\t"+strings.Join(titles, " · "))
+	}
+	sort.Strings(lines)
+	picked, err := fzf(lines, "--delimiter", "\t", "--with-nth", "1,3")
+	if err != nil || len(picked) == 0 {
+		return Target{}, err
+	}
+	f := strings.Split(picked[0], "\t")
+	return Target{Bookmark: f[0], Repo: f[1]}, nil
+}
+
+// ShowDiff pipes the bookmark's own commits into diffnav. The base is the
+// nearest bookmark below, so a stacked bookmark shows only its own work.
+func (rv Reviewer) ShowDiff(dir string, t Target) error {
+	j := jj.JJ{R: rv.R, Dir: dir}
+	b := jj.Bookmark(t.Bookmark)
+	if ok, _ := j.Has(b); !ok {
+		return fmt.Errorf("no bookmark %s in %s", t.Bookmark, dir)
+	}
+	base := "fork_point(heads(::" + b + "- & (bookmarks() | root())))"
+	diff := exec.Command("jj", "diff", "--ignore-working-copy", "--git", "--from", base, "--to", b)
+	diff.Dir = dir
+	diff.Stderr = os.Stderr
+	nav := exec.Command("diffnav")
+	nav.Stdout, nav.Stderr = os.Stdout, os.Stderr
+	pipe, err := diff.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	nav.Stdin = pipe
+	if err := diff.Start(); err != nil {
+		return err
+	}
+	if err := nav.Run(); err != nil {
+		_ = diff.Wait()
+		return err
+	}
+	return diff.Wait()
+}
+
+// Approve approves in-review tasks of the current workspace's bookmark:
+// all of them, or those picked with fzf. flags go to `td approve`.
+func (rv Reviewer) Approve(cwd string, all bool, flags []string) error {
+	j := jj.JJ{R: rv.R, Dir: cwd}
+	root, err := j.WorkspaceRoot("default")
+	if err != nil {
+		return err
+	}
+	here, err := j.WorkspaceRoot("")
+	if err != nil {
+		return err
+	}
+	repo := filepath.Base(root)
+	if here == root {
+		return fmt.Errorf("not in an ai-ws workspace (../%s-NAME)", repo)
+	}
+	bookmark := strings.TrimPrefix(filepath.Base(here), repo+"-")
+	tasks, err := rv.TD.InReview()
+	if err != nil {
+		return err
+	}
+	var lines []string
+	for _, task := range tasks {
+		t := targetOf(task)
+		if t.Bookmark == bookmark && (t.Repo == "" || t.Repo == repo) {
+			lines = append(lines, task.ID+"\t"+task.Title)
+		}
+	}
+	if len(lines) == 0 {
+		return fmt.Errorf("no in-review task has label bookmark:%s", bookmark)
+	}
+	if !all {
+		if lines, err = fzf(lines, "--multi", "--delimiter", "\t", "--prompt", "approve> "); err != nil || len(lines) == 0 {
+			return err
+		}
+	}
+	args := []string{"approve"}
+	for _, l := range lines {
+		args = append(args, strings.SplitN(l, "\t", 2)[0])
+	}
+	cmd := exec.Command("td", append(args, flags...)...)
+	cmd.Dir = rv.TD.Dir
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+// Closed is TD_CLOSE_HOOK: once every task labelled with the closed task's
+// bookmark is closed, land the bookmark.
+func (rv Reviewer) Closed(cwd, id string) error {
+	task, err := rv.TD.Show(id)
+	if err != nil {
+		return err
+	}
+	t := targetOf(task)
+	if t.Bookmark == "" {
+		return nil
+	}
+	tasks, err := rv.TD.WithLabel("bookmark:" + t.Bookmark)
+	if err != nil {
+		return err
+	}
+	for _, other := range tasks {
+		if other.Label("repo") == t.Repo && other.Status != "closed" {
+			return nil
+		}
+	}
+	dir, err := t.Dir(rv.Projects, cwd)
+	if err != nil {
+		return err
+	}
+	repo, err := ws.Open(rv.R, rv.Store, dir)
+	if err != nil {
+		return err
+	}
+	l := land.Lander{Repo: repo, GH: gh.GH{R: rv.R, Dir: repo.Root}}
+	err = l.Land(t.Bookmark)
+	if errors.Is(err, land.ErrNotLanded) {
+		err = nil
+	}
+	return err
+}
+
+// fzf returns the lines the user picked; none when they cancelled.
+func fzf(lines []string, args ...string) ([]string, error) {
+	cmd := exec.Command("fzf", args...)
+	cmd.Stdin = strings.NewReader(strings.Join(lines, "\n") + "\n")
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 130) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var picked []string
+	sc := bufio.NewScanner(strings.NewReader(string(out)))
+	for sc.Scan() {
+		if sc.Text() != "" {
+			picked = append(picked, sc.Text())
+		}
+	}
+	return picked, nil
+}

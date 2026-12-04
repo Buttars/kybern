@@ -1,0 +1,139 @@
+// Package herdr wraps the herdr CLI calls ai-ws needs.
+package herdr
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"ai-ws/internal/run"
+)
+
+type Herdr struct {
+	R run.Runner
+}
+
+type Agent struct {
+	PaneID string `json:"pane_id"`
+	TabID  string `json:"tab_id"`
+	Agent  string `json:"agent"`
+	Status string `json:"agent_status"`
+}
+
+// Idle reports whether the agent can take a prompt without interrupting a turn.
+func (a Agent) Idle() bool { return a.Status == "idle" || a.Status == "done" }
+
+func (h Herdr) out(args ...string) (string, error) {
+	return h.R.Run(run.Cmd{Name: "herdr", Args: args})
+}
+
+func (h Herdr) decode(out string, v any, what string) error {
+	var env struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		return fmt.Errorf("herdr %s: %w", what, err)
+	}
+	if err := json.Unmarshal(env.Result, v); err != nil {
+		return fmt.Errorf("herdr %s: %w", what, err)
+	}
+	return nil
+}
+
+// TabID returns the id of the tab labelled label, or "" when there is none.
+func (h Herdr) TabID(label string) (string, error) {
+	out, err := h.out("tab", "list")
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Tabs []struct {
+			ID    string `json:"tab_id"`
+			Label string `json:"label"`
+		} `json:"tabs"`
+	}
+	if err := h.decode(out, &res, "tab list"); err != nil {
+		return "", err
+	}
+	for _, t := range res.Tabs {
+		if t.Label == label {
+			return t.ID, nil
+		}
+	}
+	return "", nil
+}
+
+// AgentInTab returns the agent running in tab, or nil.
+func (h Herdr) AgentInTab(tab string) (*Agent, error) {
+	out, err := h.out("agent", "list")
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Agents []Agent `json:"agents"`
+	}
+	if err := h.decode(out, &res, "agent list"); err != nil {
+		return nil, err
+	}
+	for i := range res.Agents {
+		if res.Agents[i].TabID == tab {
+			return &res.Agents[i], nil
+		}
+	}
+	return nil, nil
+}
+
+func (h Herdr) Prompt(pane, text string) error {
+	_, err := h.out("agent", "prompt", pane, text)
+	return err
+}
+
+func (h Herdr) CloseTab(tab string) error {
+	_, err := h.out("tab", "close", tab)
+	return err
+}
+
+// Notify shows a herdr notification. It is best effort: herdr may not be
+// running, and every notification is also printed to stderr.
+func (h Herdr) Notify(title, body, sound string) {
+	_, _ = h.out("notification", "show", title, "--body", body, "--sound", sound)
+}
+
+// OpenAgentTab opens a focused tab labelled label in dir, in the given herdr
+// workspace (or the focused one), and starts agent in it.
+func (h Herdr) OpenAgentTab(workspace, dir, label, agent string) error {
+	if workspace == "" {
+		out, err := h.out("workspace", "list")
+		if err != nil {
+			return err
+		}
+		var res struct {
+			Workspaces []struct {
+				ID      string `json:"workspace_id"`
+				Focused bool   `json:"focused"`
+			} `json:"workspaces"`
+		}
+		if err := h.decode(out, &res, "workspace list"); err != nil {
+			return err
+		}
+		for _, w := range res.Workspaces {
+			if w.Focused {
+				workspace = w.ID
+				break
+			}
+		}
+	}
+	out, err := h.out("tab", "create", "--workspace", workspace, "--cwd", dir, "--label", label, "--focus")
+	if err != nil {
+		return err
+	}
+	var res struct {
+		RootPane struct {
+			ID string `json:"pane_id"`
+		} `json:"root_pane"`
+	}
+	if err := h.decode(out, &res, "tab create"); err != nil {
+		return err
+	}
+	_, err = h.out("pane", "run", res.RootPane.ID, agent)
+	return err
+}

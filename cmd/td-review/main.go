@@ -1,0 +1,94 @@
+// td-review shows and lands the work behind td tasks.
+//
+//	td-review ID              open that task's bookmark in diffnav
+//	td-review                 pick from the bookmarks of in-review tasks
+//	td-review approve [--all] approve in-review tasks of the current workspace's bookmark
+//	                          (fzf pick, or all); other flags go to `td approve`
+//	td-review --closed ID     TD_CLOSE_HOOK: land the bookmark once all its tasks are closed
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"ai-ws/internal/review"
+	"ai-ws/internal/run"
+	"ai-ws/internal/state"
+	"ai-ws/internal/td"
+)
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: td-review [ID] | td-review approve [--all] [td approve flags] | td-review --closed ID")
+	os.Exit(2)
+}
+
+func main() {
+	cwd, err := os.Getwd()
+	if err != nil {
+		fail(err)
+	}
+	home, _ := os.UserHomeDir()
+	rv := review.Reviewer{
+		R:        run.Exec{},
+		Store:    state.Default(),
+		Projects: filepath.Join(home, "Projects"),
+		TD:       td.TD{R: run.Exec{}, Dir: cwd},
+	}
+	args := os.Args[1:]
+	var target review.Target
+	switch {
+	case len(args) > 0 && (args[0] == "-h" || args[0] == "--help"):
+		usage()
+	case len(args) > 0 && args[0] == "--closed":
+		if len(args) != 2 {
+			usage()
+		}
+		err := rv.Closed(cwd, args[1])
+		// The monitor hands over its terminal; hold the output until it's read.
+		if os.Getenv("TD_MONITOR") != "" {
+			fmt.Fprint(os.Stderr, "td-review: press enter to return to td monitor ")
+			_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		}
+		if err != nil {
+			fail(err)
+		}
+		return
+	case len(args) > 0 && args[0] == "approve":
+		all := len(args) > 1 && args[1] == "--all"
+		flags := args[1:]
+		if all {
+			flags = args[2:]
+		}
+		if err := rv.Approve(cwd, all, flags); err != nil {
+			fail(err)
+		}
+		return
+	case len(args) == 0:
+		if target, err = rv.Pick(); err != nil {
+			fail(err)
+		}
+		if target.Bookmark == "" {
+			return
+		}
+	case len(args) == 1:
+		if target, err = rv.TaskTarget(args[0]); err != nil {
+			fail(err)
+		}
+	default:
+		usage()
+	}
+	dir, err := target.Dir(rv.Projects, cwd)
+	if err != nil {
+		fail(err)
+	}
+	if err := rv.ShowDiff(dir, target); err != nil {
+		fail(err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "td-review:", err)
+	os.Exit(1)
+}
