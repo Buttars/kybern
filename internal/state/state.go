@@ -122,10 +122,12 @@ type PR struct {
 	Repo string `json:"repo"` // default workspace root
 	Name string `json:"name"` // bookmark
 	// Login is the GitHub account the PR is handled as.
-	Login  string `json:"login"`
-	Number int    `json:"number"`
-	URL    string `json:"url"`
-	Head   string `json:"head"`
+	Login string `json:"login"`
+	// AgentLogin is the agent account whose comments are not review activity.
+	AgentLogin string `json:"agent_login,omitempty"`
+	Number     int    `json:"number"`
+	URL        string `json:"url"`
+	Head       string `json:"head"`
 	// SeenAt is the newest review activity already relayed to the agent.
 	SeenAt string `json:"seen_at"`
 	// FailingHead is the head whose failing checks were already relayed.

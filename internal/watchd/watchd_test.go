@@ -120,3 +120,14 @@ func TestSingleInstance(t *testing.T) {
 		t.Fatalf("second daemon: %v, want ErrRunning", err)
 	}
 }
+
+func TestAgentAccountCommentsIgnored(t *testing.T) {
+	pr := &gh.PR{Comments: []gh.Comment{
+		{Author: gh.Author{Login: "agentbot"}, CreatedAt: "2026-12-04T10:00:00Z", Body: "Fixed."},
+		{Author: gh.Author{Login: "me"}, CreatedAt: "2026-12-04T10:01:00Z", Body: "Thanks, one more thing."},
+	}}
+	count, authors, latest := watchd.Activity(pr, nil, "", "agentbot")
+	if count != 1 || len(authors) != 1 || authors[0] != "me" || latest != "2026-12-04T10:01:00Z" {
+		t.Fatalf("Activity = %d %v %s, want only the user's comment", count, authors, latest)
+	}
+}

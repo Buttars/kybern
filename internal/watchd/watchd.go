@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"ai-ws/internal/config"
 	"ai-ws/internal/gh"
 	"ai-ws/internal/herdr"
 	"ai-ws/internal/land"
@@ -84,7 +85,11 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		return err
 	}
 	defer unlock()
-	l, err := land.New(d.R, repo, rec.Login)
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	l, err := land.New(d.R, repo, rec.Login, cfg)
 	if err != nil {
 		return err
 	}
@@ -109,7 +114,7 @@ func (d *Daemon) PollPR(rec state.PR) error {
 	if err != nil {
 		return err
 	}
-	if count, authors, latest := Activity(pr, inline, rec.SeenAt); count > 0 {
+	if count, authors, latest := Activity(pr, inline, rec.SeenAt, rec.AgentLogin); count > 0 {
 		msg := fmt.Sprintf("PR %s has %d new review comment(s) from %s. Read them (gh pr view %d --comments; inline ones: gh api repos/{owner}/{repo}/pulls/%d/comments), address them in this workspace, push with `jj git push -b %s`, and reply on the PR, ending each reply with %s. Never merge it.",
 			pr.URL, count, strings.Join(authors, ", "), pr.Number, pr.Number, rec.Name, land.Marker)
 		if err := repo.Tell(rec.Name, msg); err != nil {
@@ -129,9 +134,9 @@ func (d *Daemon) PollPR(rec state.PR) error {
 }
 
 // Activity counts review activity newer than seen, leaving out the agent's own
-// replies (they end with land.Marker), and returns its authors and the newest
+// replies (they end with land.Marker or come from the agent account), and returns its authors and the newest
 // timestamp. GitHub timestamps are RFC 3339 in UTC, so they order as strings.
-func Activity(pr *gh.PR, inline []gh.InlineComment, seen string) (count int, authors []string, latest string) {
+func Activity(pr *gh.PR, inline []gh.InlineComment, seen, agent string) (count int, authors []string, latest string) {
 	type item struct{ who, at, body string }
 	var items []item
 	for _, r := range pr.Reviews {
@@ -146,7 +151,7 @@ func Activity(pr *gh.PR, inline []gh.InlineComment, seen string) (count int, aut
 	who := map[string]bool{}
 	latest = seen
 	for _, it := range items {
-		if it.at == "" || it.at <= seen || strings.Contains(it.body, land.Marker) {
+		if it.at == "" || it.at <= seen || strings.Contains(it.body, land.Marker) || (agent != "" && it.who == agent) {
 			continue
 		}
 		count++

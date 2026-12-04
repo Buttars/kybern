@@ -19,12 +19,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
 	"syscall"
 	"time"
 
+	"ai-ws/internal/config"
 	"ai-ws/internal/gh"
+	"ai-ws/internal/identity"
 	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
@@ -47,6 +50,14 @@ func main() {
 		watch()
 		return
 	}
+	cfg, err := config.Load()
+	if err != nil {
+		fail(err)
+	}
+	if args[0] == "agent-exec" {
+		agentExec(cfg, args[1:])
+		return
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		fail(err)
@@ -63,7 +74,7 @@ func main() {
 	}
 	// Only the commands that talk to GitHub resolve its account.
 	lander := func() *land.Lander {
-		l, err := land.New(r, repo, "")
+		l, err := land.New(r, repo, "", cfg)
 		if err != nil {
 			fail(err)
 		}
@@ -84,14 +95,18 @@ func main() {
 		err = prune(repo, lander(), cwd)
 	case "whoami":
 		need(1)
-		fmt.Println(lander().Login)
+		l := lander()
+		fmt.Println(l.Login)
+		if l.AgentLogin != "" {
+			fmt.Println("agents act as", l.AgentLogin)
+		}
 	default:
 		need(1)
 		agent := os.Getenv("HERDR_AGENT")
 		if agent == "" {
 			agent = "claude"
 		}
-		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), agent)
+		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), agentCommand(r, repo, cfg, agent))
 	}
 	if errors.Is(err, land.ErrNotLanded) {
 		os.Exit(1)
@@ -197,4 +212,41 @@ func watch() {
 	} else if err != nil {
 		fail(err)
 	}
+}
+
+// agentCommand is what the new tab runs: the agent itself, or, when the
+// repo's account has an agent account, the agent under `ai-ws agent-exec` so
+// its gh calls go out as that account.
+func agentCommand(r run.Runner, repo *ws.Repo, cfg config.Config, agent string) string {
+	if len(cfg.AgentTokenFiles) == 0 {
+		return agent
+	}
+	login, err := identity.Resolver{R: r, Store: repo.Store}.Login(repo.JJ)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ai-ws: starting the agent as you:", err)
+		return agent
+	}
+	if cfg.AgentTokenFiles[login] == "" {
+		return agent
+	}
+	return "ai-ws agent-exec " + login + " -- " + agent
+}
+
+// agentExec runs `LOGIN -- COMMAND...` with GH_TOKEN set to LOGIN's agent
+// token. Exec, not a child process: the token stays out of every argv and
+// shell, whatever shell the pane runs.
+func agentExec(cfg config.Config, args []string) {
+	if len(args) < 3 || args[1] != "--" {
+		fmt.Fprintln(os.Stderr, "usage: ai-ws agent-exec LOGIN -- COMMAND...")
+		os.Exit(2)
+	}
+	env, err := cfg.AgentEnv(args[0], os.Environ())
+	if err != nil {
+		fail(err)
+	}
+	path, err := exec.LookPath(args[2])
+	if err != nil {
+		fail(err)
+	}
+	fail(syscall.Exec(path, args[2:], env))
 }

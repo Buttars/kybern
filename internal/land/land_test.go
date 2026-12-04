@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"ai-ws/internal/config"
 	"ai-ws/internal/gh"
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
@@ -209,5 +210,39 @@ func TestStackedLandsAfterSquashedParent(t *testing.T) {
 	}
 	if len(e.PRs) != 2 {
 		t.Fatalf("PRs = %d, want s2's opened after the merge", len(e.PRs))
+	}
+}
+
+func TestAgentAccountOpensThePR(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+	file := t.TempDir() + "/agent-token"
+	if err := os.WriteFile(file, []byte("agent-tok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{AgentTokenFiles: map[string]string{"me": file}}
+	l, err := land.New(e.Runner(), e.Repo(), "", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range e.Calls {
+		if c.Name != "gh" || c.Args[0] != "pr" {
+			continue
+		}
+		want := "GH_TOKEN=tok-me"
+		if c.Args[1] == "create" {
+			want = "GH_TOKEN=agent-tok"
+		}
+		if !slices.Contains(c.Env, want) {
+			t.Fatalf("%s: env %v, want %s", c, c.Env, want)
+		}
+	}
+	rec, _ := e.Store.LoadPR(e.Root, "w1")
+	if rec == nil || rec.Login != "me" || rec.AgentLogin != "agentbot" {
+		t.Fatalf("PR record = %+v", rec)
 	}
 }

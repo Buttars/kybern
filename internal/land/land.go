@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"ai-ws/internal/config"
 	"ai-ws/internal/gh"
 	"ai-ws/internal/identity"
 	"ai-ws/internal/jj"
@@ -27,11 +28,15 @@ type Lander struct {
 	Repo  *ws.Repo
 	GH    gh.GH // runs in Repo.Root as Login
 	Login string
+	// Agent, when set, is the separate account agents act as: PRs are opened
+	// as it, so the user can approve them.
+	Agent      *gh.GH
+	AgentLogin string
 }
 
 // New builds a Lander acting as login, or as the repo's own GitHub account
 // when login is empty.
-func New(r run.Runner, repo *ws.Repo, login string) (*Lander, error) {
+func New(r run.Runner, repo *ws.Repo, login string, cfg config.Config) (*Lander, error) {
 	x := identity.Resolver{R: r, Store: repo.Store}
 	if login == "" {
 		var err error
@@ -43,7 +48,18 @@ func New(r run.Runner, repo *ws.Repo, login string) (*Lander, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Lander{Repo: repo, GH: gh.GH{R: r, Dir: repo.Root, Token: token}, Login: login}, nil
+	l := &Lander{Repo: repo, GH: gh.GH{R: r, Dir: repo.Root, Token: token}, Login: login}
+	agentToken, file, err := cfg.AgentToken(login)
+	if err != nil {
+		return nil, err
+	}
+	if agentToken != "" {
+		if l.AgentLogin, err = x.AgentLogin(file, agentToken); err != nil {
+			return nil, err
+		}
+		l.Agent = &gh.GH{R: r, Dir: repo.Root, Token: agentToken}
+	}
+	return l, nil
 }
 
 func (l *Lander) notify(name, body string) { l.Repo.Notify(name, body, "done") }
@@ -210,7 +226,11 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	}
 	pr, err := l.GH.PRForHead(name, head[0])
 	if err == nil && (pr == nil || pr.State != "OPEN") {
-		pr, err = l.GH.Create(name, trunk)
+		creator := l.GH
+		if l.Agent != nil {
+			creator = *l.Agent
+		}
+		pr, err = creator.Create(name, trunk)
 	}
 	if err != nil {
 		l.ask(name, "pushed, but opening the PR failed: "+err.Error())
@@ -226,6 +246,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	}
 	rec.Head = head[0]
 	rec.Login = l.Login
+	rec.AgentLogin = l.AgentLogin
 	if err := r.Store.SavePR(*rec); err != nil {
 		return err
 	}

@@ -239,6 +239,8 @@ func (e *Env) herdr(args []string) (string, error) {
 
 func (e *Env) gh(args []string) (string, error) {
 	switch {
+	case args[0] == "api" && args[1] == "user":
+		return "agentbot\n", nil
 	case args[0] == "auth" && args[1] == "token":
 		return "tok-" + args[len(args)-1] + "\n", nil
 	case args[0] == "pr" && args[1] == "list":

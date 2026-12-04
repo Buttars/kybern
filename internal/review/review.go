@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"ai-ws/internal/config"
 	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
@@ -26,6 +27,7 @@ type Reviewer struct {
 	Store    state.Store
 	Projects string // ~/Projects
 	TD       td.TD  // runs where td-review was started
+	Config   config.Config
 }
 
 // Target is where a task's work lives.
@@ -196,7 +198,7 @@ func (rv Reviewer) Closed(cwd, id string) error {
 	if err != nil {
 		return err
 	}
-	l, err := land.New(rv.R, repo, "")
+	l, err := land.New(rv.R, repo, "", rv.Config)
 	if err != nil {
 		return err
 	}

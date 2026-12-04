@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"ai-ws/internal/config"
 	"ai-ws/internal/review"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
@@ -35,6 +36,9 @@ func main() {
 		Store:    state.Default(),
 		Projects: filepath.Join(home, "Projects"),
 		TD:       td.TD{R: run.Exec{}, Dir: cwd},
+	}
+	if rv.Config, err = config.Load(); err != nil {
+		fail(err)
 	}
 	args := os.Args[1:]
 	var target review.Target
