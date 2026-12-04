@@ -1,0 +1,65 @@
+package main
+
+const help = `ai-ws: one jj workspace per coding agent, landed through td review.
+
+COMMANDS
+  ai-ws NAME               add workspace ../<repo>-NAME with bookmark NAME and open a
+                           herdr tab running the agent ($HERDR_AGENT, default claude)
+  ai-ws land NAME          rebase NAME onto trunk(), then open a PR and hand it to the
+                           agent, or push it as trunk when the repo sets ai-ws.land=push
+  ai-ws done NAME          remove the workspace and close its tab (refused while it has
+                           uncommitted changes)
+  ai-ws tell NAME MESSAGE  prompt the agent in NAME's tab once it is idle
+  ai-ws prune              remove workspaces whose bookmark reached trunk, was deleted, or
+                           whose PR merged; start following open PRs it finds
+  ai-ws whoami             print the GitHub account this repo is handled as
+  ai-ws watchd             run the background service (normally started for you)
+
+  td-review ID | td-review | td-review approve [--all] | td-review --closed ID
+                           see td-review --help
+
+HOW IT FITS TOGETHER
+  A td task carries bookmark:NAME (and repo:<dir> when the bookmark lives in another
+  repo under ~/Projects). Press v in td monitor, or run td-review ID, to read the
+  bookmark's diff. Closing the last task with that label lands the bookmark. In PR mode
+  the agent stays until the PR merges: watchd relays review comments and failing checks
+  to it, and removes the workspace and tab after the merge. Stacked bookmarks wait for
+  the one below to reach trunk, then land on their own.
+
+SETUP, ON EACH MACHINE
+  1. Switch to a configuration that includes the ai capability, then open a new shell
+     (td's hooks come from TD_REVIEW_COMMAND and TD_CLOSE_HOOK).
+  2. Check watchd runs: systemctl --user status ai-ws-watchd (Linux),
+     launchctl list | grep ai-ws (macOS).
+  3. Log gh in to every GitHub account you use (gh auth login; gh auth status lists
+     them), and check ai-ws whoami in a repo of each.
+
+PER-REPO SETTINGS (jj config set --repo KEY VALUE)
+  ai-ws.land = push        push to trunk instead of opening a PR (default: pr)
+  ai-ws.github-login = L   handle the repo as GitHub account L. Otherwise the account
+                           comes from jj's user.email when it is a GitHub noreply address
+                           (ID+LOGIN@users.noreply.github.com), else from the account the
+                           push remote's SSH key belongs to.
+
+AGENT GITHUB ACCOUNT (optional)
+  By default agents use your gh login, so on GitHub their replies look like yours.
+  watchd then tells them apart by a hidden marker agents end every PR comment with
+  (<!-- ai-ws -->), and a PR opened as you cannot be approved by you.
+
+  ai.github.agentTokenFiles."<your login>" = "<token file>" (Nix) gives the agents in
+  that login's repos a token of their own:
+  - a token of a separate account (a machine user) makes it the agents' identity: it
+    opens their PRs, so you can approve them, and watchd ignores its comments.
+    Create the account, give it a fine-grained token with pull-request write access
+    to the repos (add it as a collaborator on private ones), store the token as an
+    .age secret readable by your user, and point the option at its path.
+  - a token of your own account (a PAT scoped to fewer repos or permissions) only
+    narrows what agents can do; replies still look like yours and the marker is used.
+  ai-ws whoami shows which applies. New agent tabs pick it up; running ones keep the
+  token they started with.
+
+FILES
+  ~/.config/ai-ws/config.json   written by home-manager (agent token files)
+  ~/.local/state/ai-ws/         followed PRs, waiting bookmarks, queued agent
+                                messages, locks, cached account lookups
+`

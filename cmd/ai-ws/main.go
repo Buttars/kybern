@@ -37,14 +37,18 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | ai-ws done NAME | ai-ws land NAME | ai-ws tell NAME MESSAGE | ai-ws prune | ai-ws watchd | ai-ws whoami")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | done NAME | land NAME | tell NAME MESSAGE | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
 	os.Exit(2)
 }
 
 func main() {
 	args := os.Args[1:]
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
+	if len(args) == 0 {
 		usage()
+	}
+	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+		fmt.Print(help)
+		return
 	}
 	if args[0] == "watchd" {
 		watch()

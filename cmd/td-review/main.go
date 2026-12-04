@@ -20,8 +20,23 @@ import (
 	"ai-ws/internal/td"
 )
 
+const help = `td-review: read and land the work behind td tasks.
+
+  td-review ID              open the task's bookmark in diffnav (only its own commits:
+                            the diff starts at the nearest bookmark below)
+  td-review                 pick among the bookmarks of in-review tasks
+  td-review approve [--all] approve in-review tasks of the current workspace's bookmark
+                            (pick with fzf, or all); other flags go to td approve
+  td-review --closed ID     td's TD_CLOSE_HOOK: once every task labelled with the
+                            task's bookmark is closed, land it (ai-ws land)
+
+Tasks link to work through labels: bookmark:NAME, plus repo:<dir> when the bookmark
+lives in another repo under ~/Projects. In td monitor, v runs td-review on the
+selected task. Setup and configuration: ai-ws --help.
+`
+
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: td-review [ID] | td-review approve [--all] [td approve flags] | td-review --closed ID")
+	fmt.Fprintln(os.Stderr, "usage: td-review [ID] | approve [--all] [td approve flags] | --closed ID\nrun td-review --help for details")
 	os.Exit(2)
 }
 
@@ -44,7 +59,8 @@ func main() {
 	var target review.Target
 	switch {
 	case len(args) > 0 && (args[0] == "-h" || args[0] == "--help"):
-		usage()
+		fmt.Print(help)
+		return
 	case len(args) > 0 && args[0] == "--closed":
 		if len(args) != 2 {
 			usage()
