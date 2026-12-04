@@ -8,23 +8,31 @@
 //	ai-ws tell NAME MESSAGE  prompt the agent in NAME's tab once it is idle
 //	ai-ws prune              remove workspaces whose bookmark reached trunk, was deleted, or whose PR
 //	                         merged; start following open PRs
+//	ai-ws watchd             deliver queued agent messages and follow open PRs until they merge
+//	                         (one instance; AI_WS_WATCH_INTERVAL sets the PR poll in seconds, default 300)
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
 
 	"ai-ws/internal/gh"
 	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
+	"ai-ws/internal/watchd"
 	"ai-ws/internal/ws"
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | ai-ws done NAME | ai-ws land NAME | ai-ws tell NAME MESSAGE | ai-ws prune")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | ai-ws done NAME | ai-ws land NAME | ai-ws tell NAME MESSAGE | ai-ws prune | ai-ws watchd")
 	os.Exit(2)
 }
 
@@ -32,6 +40,10 @@ func main() {
 	args := os.Args[1:]
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		usage()
+	}
+	if args[0] == "watchd" {
+		watch()
+		return
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -154,4 +166,23 @@ func followPR(repo *ws.Repo, lander *land.Lander, name string) error {
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "ai-ws:", err)
 	os.Exit(1)
+}
+
+func watch() {
+	poll := 300 * time.Second
+	if s := os.Getenv("AI_WS_WATCH_INTERVAL"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n <= 0 {
+			fail(fmt.Errorf("AI_WS_WATCH_INTERVAL=%q is not a positive number of seconds", s))
+		}
+		poll = time.Duration(n) * time.Second
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	d := &watchd.Daemon{R: run.Exec{}, Store: state.Default(), Poll: poll, Tick: 10 * time.Second}
+	if err := d.Run(ctx); errors.Is(err, watchd.ErrRunning) {
+		fmt.Fprintln(os.Stderr, "ai-ws:", err)
+	} else if err != nil {
+		fail(err)
+	}
 }
