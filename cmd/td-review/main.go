@@ -65,15 +65,10 @@ func main() {
 		if len(args) != 2 {
 			usage()
 		}
-		err := rv.Closed(cwd, args[1])
-		// The monitor hands over its terminal; hold the output until it's read.
-		if os.Getenv("TD_MONITOR") != "" {
-			fmt.Fprint(os.Stderr, "td-review: press enter to return to td monitor ")
-			_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-		}
-		if err != nil {
+		if err := rv.Closed(cwd, args[1]); err != nil {
 			fail(err)
 		}
+		holdForMonitor()
 		return
 	case len(args) > 0 && args[0] == "approve":
 		all := len(args) > 1 && args[1] == "--all"
@@ -110,5 +105,15 @@ func main() {
 
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "td-review:", err)
+	holdForMonitor()
 	os.Exit(1)
+}
+
+// holdForMonitor waits for Enter when td monitor handed over its terminal, which
+// it redraws the moment td-review exits, taking any message with it.
+func holdForMonitor() {
+	if os.Getenv("TD_MONITOR") != "" {
+		fmt.Fprint(os.Stderr, "td-review: press enter to return to td monitor ")
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	}
 }
