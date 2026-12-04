@@ -197,3 +197,17 @@ func (j JJ) BookmarkTrack(name, remote string) error {
 func (j JJ) Push(remote, bookmark string) error {
 	return j.show("git", "push", "--remote", remote, "-b", "exact:"+bookmark)
 }
+
+// RemoteURL returns the URL of git remote name.
+func (j JJ) RemoteURL(name string) (string, error) {
+	out, err := j.out("git", "remote", "list")
+	if err != nil {
+		return "", err
+	}
+	for _, l := range lines(out) {
+		if n, url, ok := strings.Cut(l, " "); ok && n == name {
+			return strings.TrimSpace(url), nil
+		}
+	}
+	return "", fmt.Errorf("no git remote %s", name)
+}

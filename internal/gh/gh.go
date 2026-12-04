@@ -10,10 +10,12 @@ import (
 	"ai-ws/internal/run"
 )
 
-// GH runs gh in Dir, which selects the repository.
+// GH runs gh in Dir, which selects the repository, as the account Token
+// belongs to (gh's active account when empty).
 type GH struct {
-	R   run.Runner
-	Dir string
+	R     run.Runner
+	Dir   string
+	Token string
 }
 
 type Author struct {
@@ -58,7 +60,11 @@ type InlineComment struct {
 }
 
 func (g GH) out(args ...string) (string, error) {
-	return g.R.Run(run.Cmd{Dir: g.Dir, Name: "gh", Args: args})
+	c := run.Cmd{Dir: g.Dir, Name: "gh", Args: args}
+	if g.Token != "" {
+		c.Env = []string{"GH_TOKEN=" + g.Token, "GITHUB_TOKEN="}
+	}
+	return g.R.Run(c)
 }
 
 // PRForHead finds the PR for branch. An open one is ours whatever its head;

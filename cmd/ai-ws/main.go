@@ -10,6 +10,8 @@
 //	                         merged; start following open PRs
 //	ai-ws watchd             deliver queued agent messages and follow open PRs until they merge
 //	                         (one instance; AI_WS_WATCH_INTERVAL sets the PR poll in seconds, default 300)
+//	ai-ws whoami             print the GitHub account this repo is handled as (from jj's
+//	                         ai-ws.github-login, a noreply user.email, or the push remote's SSH key)
 package main
 
 import (
@@ -32,7 +34,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | ai-ws done NAME | ai-ws land NAME | ai-ws tell NAME MESSAGE | ai-ws prune | ai-ws watchd")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | ai-ws done NAME | ai-ws land NAME | ai-ws tell NAME MESSAGE | ai-ws prune | ai-ws watchd | ai-ws whoami")
 	os.Exit(2)
 }
 
@@ -54,11 +56,18 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	lander := &land.Lander{Repo: repo, GH: gh.GH{R: r, Dir: repo.Root}}
 	need := func(n int) {
 		if len(args) != n {
 			usage()
 		}
+	}
+	// Only the commands that talk to GitHub resolve its account.
+	lander := func() *land.Lander {
+		l, err := land.New(r, repo, "")
+		if err != nil {
+			fail(err)
+		}
+		return l
 	}
 	switch args[0] {
 	case "done":
@@ -66,13 +75,16 @@ func main() {
 		err = repo.Remove(args[1])
 	case "land":
 		need(2)
-		err = lander.Land(args[1])
+		err = lander().Land(args[1])
 	case "tell":
 		need(3)
 		err = repo.Tell(args[1], args[2])
 	case "prune":
 		need(1)
-		err = prune(repo, lander, cwd)
+		err = prune(repo, lander(), cwd)
+	case "whoami":
+		need(1)
+		fmt.Println(lander().Login)
 	default:
 		need(1)
 		agent := os.Getenv("HERDR_AGENT")

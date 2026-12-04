@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"ai-ws/internal/gh"
+	"ai-ws/internal/identity"
 	"ai-ws/internal/jj"
+	"ai-ws/internal/run"
 	"ai-ws/internal/state"
 	"ai-ws/internal/ws"
 )
@@ -22,8 +24,26 @@ const Marker = "<!-- ai-ws -->"
 var ErrNotLanded = errors.New("not landed")
 
 type Lander struct {
-	Repo *ws.Repo
-	GH   gh.GH // runs in Repo.Root
+	Repo  *ws.Repo
+	GH    gh.GH // runs in Repo.Root as Login
+	Login string
+}
+
+// New builds a Lander acting as login, or as the repo's own GitHub account
+// when login is empty.
+func New(r run.Runner, repo *ws.Repo, login string) (*Lander, error) {
+	x := identity.Resolver{R: r, Store: repo.Store}
+	if login == "" {
+		var err error
+		if login, err = x.Login(repo.JJ); err != nil {
+			return nil, err
+		}
+	}
+	token, err := x.Token(login)
+	if err != nil {
+		return nil, err
+	}
+	return &Lander{Repo: repo, GH: gh.GH{R: r, Dir: repo.Root, Token: token}, Login: login}, nil
 }
 
 func (l *Lander) notify(name, body string) { l.Repo.Notify(name, body, "done") }
@@ -205,6 +225,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 		rec = &state.PR{Repo: r.Root, Name: name, Number: pr.Number, URL: pr.URL}
 	}
 	rec.Head = head[0]
+	rec.Login = l.Login
 	if err := r.Store.SavePR(*rec); err != nil {
 		return err
 	}

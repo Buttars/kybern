@@ -84,7 +84,10 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		return err
 	}
 	defer unlock()
-	l := land.Lander{Repo: repo, GH: gh.GH{R: d.R, Dir: repo.Root}}
+	l, err := land.New(d.R, repo, rec.Login)
+	if err != nil {
+		return err
+	}
 	pr, err := l.GH.View(rec.Number)
 	if err != nil {
 		return err

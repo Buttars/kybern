@@ -3,6 +3,8 @@
 package state
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -117,8 +119,10 @@ func (s Store) list(dir string) ([]string, error) {
 
 // PR is a pull request being followed until it merges.
 type PR struct {
-	Repo   string `json:"repo"` // default workspace root
-	Name   string `json:"name"` // bookmark
+	Repo string `json:"repo"` // default workspace root
+	Name string `json:"name"` // bookmark
+	// Login is the GitHub account the PR is handled as.
+	Login  string `json:"login"`
 	Number int    `json:"number"`
 	URL    string `json:"url"`
 	Head   string `json:"head"`
@@ -278,4 +282,28 @@ func ignoreMissing(err error) error {
 		return nil
 	}
 	return err
+}
+
+// Account caches which GitHub account a key answers for (a remote URL, an
+// agent token file), since finding out costs a network round trip.
+type Account struct {
+	Key   string `json:"key"`
+	Login string `json:"login"`
+}
+
+func (s Store) accountPath(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return s.path("accounts", hex.EncodeToString(sum[:8])+".json")
+}
+
+func (s Store) CachedLogin(key string) string {
+	var a Account
+	if ok, err := s.read(s.accountPath(key), &a); !ok || err != nil || a.Key != key {
+		return ""
+	}
+	return a.Login
+}
+
+func (s Store) CacheLogin(key, login string) error {
+	return s.write(s.accountPath(key), Account{Key: key, Login: login})
 }

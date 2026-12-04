@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 
-	"ai-ws/internal/gh"
 	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
@@ -197,7 +196,10 @@ func (rv Reviewer) Closed(cwd, id string) error {
 	if err != nil {
 		return err
 	}
-	l := land.Lander{Repo: repo, GH: gh.GH{R: rv.R, Dir: repo.Root}}
+	l, err := land.New(rv.R, repo, "")
+	if err != nil {
+		return err
+	}
 	err = l.Land(t.Bookmark)
 	if errors.Is(err, land.ErrNotLanded) {
 		err = nil

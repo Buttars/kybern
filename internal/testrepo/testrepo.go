@@ -80,6 +80,8 @@ func New(t testing.TB) *Env {
 	e.JJ("bookmark", "create", "master", "-r", "@")
 	e.JJ("bookmark", "track", "master", "--remote", "origin")
 	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	// The repo's GitHub account, as ai-ws would resolve it.
+	e.JJ("config", "set", "--repo", "ai-ws.github-login", "me")
 	e.JJ("new", "master")
 	return e
 }
@@ -237,6 +239,8 @@ func (e *Env) herdr(args []string) (string, error) {
 
 func (e *Env) gh(args []string) (string, error) {
 	switch {
+	case args[0] == "auth" && args[1] == "token":
+		return "tok-" + args[len(args)-1] + "\n", nil
 	case args[0] == "pr" && args[1] == "list":
 		branch := args[3]
 		var out []map[string]any

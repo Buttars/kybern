@@ -3,6 +3,7 @@ package review
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"ai-ws/internal/td"
@@ -61,5 +62,13 @@ func TestClosedLandsWhenLastTaskCloses(t *testing.T) {
 	}
 	if len(e.PRs) != 1 {
 		t.Fatalf("PRs = %d, want the bookmark landed", len(e.PRs))
+	}
+	if rec, _ := e.Store.LoadPR(e.Root, "w1"); rec == nil || rec.Login != "me" {
+		t.Fatalf("PR record = %+v, want it handled as the repo's account", rec)
+	}
+	for _, c := range e.Calls {
+		if c.Name == "gh" && c.Args[0] == "pr" && !slices.Contains(c.Env, "GH_TOKEN=tok-me") {
+			t.Fatalf("%s ran without the repo account's token (env %v)", c, c.Env)
+		}
 	}
 }

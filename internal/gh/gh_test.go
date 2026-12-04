@@ -61,3 +61,18 @@ func TestCreateParsesURL(t *testing.T) {
 		t.Fatal("Create accepted output without a URL")
 	}
 }
+
+func TestTokenSentWithEveryCall(t *testing.T) {
+	var envs [][]string
+	g := GH{Token: "secret", R: run.Func(func(c run.Cmd) (string, error) {
+		envs = append(envs, c.Env)
+		return `{"number":1,"state":"OPEN"}`, nil
+	})}
+	_, _ = g.View(1)
+	_, _ = g.PRForHead("b", "c")
+	for _, env := range envs {
+		if !slices.Contains(env, "GH_TOKEN=secret") || !slices.Contains(env, "GITHUB_TOKEN=") {
+			t.Fatalf("env = %v", env)
+		}
+	}
+}
