@@ -97,8 +97,11 @@ func main() {
 		need(1)
 		l := lander()
 		fmt.Println(l.Login)
-		if l.AgentLogin != "" {
+		switch {
+		case l.AgentLogin != "":
 			fmt.Println("agents act as", l.AgentLogin)
+		case cfg.AgentTokenFiles[l.Login] != "":
+			fmt.Println("agents use a separate token of this same account")
 		}
 	default:
 		need(1)

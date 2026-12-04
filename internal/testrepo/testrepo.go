@@ -43,6 +43,8 @@ type Env struct {
 	// the key does.
 	Agents map[string]string
 	PRs    map[int]*FakePR
+	// AgentAccount is the login `gh api user` reports (default "agentbot").
+	AgentAccount string
 	// Tasks is the fake td database.
 	Tasks []td.Task
 	// Hook, when set, runs after every real jj command.
@@ -240,6 +242,9 @@ func (e *Env) herdr(args []string) (string, error) {
 func (e *Env) gh(args []string) (string, error) {
 	switch {
 	case args[0] == "api" && args[1] == "user":
+		if e.AgentAccount != "" {
+			return e.AgentAccount + "\n", nil
+		}
 		return "agentbot\n", nil
 	case args[0] == "auth" && args[1] == "token":
 		return "tok-" + args[len(args)-1] + "\n", nil

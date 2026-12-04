@@ -246,3 +246,19 @@ func TestAgentAccountOpensThePR(t *testing.T) {
 		t.Fatalf("PR record = %+v", rec)
 	}
 }
+
+func TestOwnAccountTokenIsNotAnAgentAccount(t *testing.T) {
+	e := testrepo.New(t)
+	e.AgentAccount = "me"
+	file := t.TempDir() + "/my-pat"
+	if err := os.WriteFile(file, []byte("my-scoped-pat\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := land.New(e.Runner(), e.Repo(), "", config.Config{AgentTokenFiles: map[string]string{"me": file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Agent != nil || l.AgentLogin != "" {
+		t.Fatalf("own PAT treated as an agent account (%q): your comments would be ignored", l.AgentLogin)
+	}
+}

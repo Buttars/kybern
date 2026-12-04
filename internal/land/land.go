@@ -54,10 +54,16 @@ func New(r run.Runner, repo *ws.Repo, login string, cfg config.Config) (*Lander,
 		return nil, err
 	}
 	if agentToken != "" {
-		if l.AgentLogin, err = x.AgentLogin(file, agentToken); err != nil {
+		agentLogin, err := x.AgentLogin(file, agentToken)
+		if err != nil {
 			return nil, err
 		}
-		l.Agent = &gh.GH{R: r, Dir: repo.Root, Token: agentToken}
+		// A token of your own account (a narrower PAT for agents) is not a
+		// separate account: ignoring its comments would ignore yours.
+		if agentLogin != login {
+			l.AgentLogin = agentLogin
+			l.Agent = &gh.GH{R: r, Dir: repo.Root, Token: agentToken}
+		}
 	}
 	return l, nil
 }
