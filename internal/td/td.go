@@ -66,6 +66,13 @@ func (t TD) WithLabel(label string) ([]Task, error) {
 	return tasks, err
 }
 
+// Open lists every task that is not closed or deferred.
+func (t TD) Open() ([]Task, error) {
+	var tasks []Task
+	err := t.json(&tasks, "list", "--limit", "0")
+	return tasks, err
+}
+
 func (t TD) InReview() ([]Task, error) {
 	var tasks []Task
 	err := t.json(&tasks, "in-review")

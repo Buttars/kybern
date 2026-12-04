@@ -73,6 +73,44 @@ func (rv Reviewer) Pick() (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
+	return pick(tasks, "in-review")
+}
+
+// PickOpen lets the user choose among the bookmarks of open tasks.
+func (rv Reviewer) PickOpen() (Target, error) {
+	tasks, err := rv.TD.Open()
+	if err != nil {
+		return Target{}, err
+	}
+	return pick(tasks, "open")
+}
+
+// Go focuses the agent in the target's workspace tab, or the tab when no
+// agent runs there.
+func (rv Reviewer) Go(dir string, t Target) error {
+	repo, err := ws.Open(rv.R, rv.Store, dir)
+	if err != nil {
+		return err
+	}
+	label := repo.TabLabel(t.Bookmark)
+	tab, err := repo.Herdr.TabID(label)
+	if err != nil {
+		return err
+	}
+	if tab == "" {
+		return fmt.Errorf("no herdr tab %q", label)
+	}
+	agent, err := repo.Herdr.AgentInTab(tab)
+	if err != nil {
+		return err
+	}
+	if agent == nil {
+		return repo.Herdr.FocusTab(tab)
+	}
+	return repo.Herdr.FocusAgent(agent.PaneID)
+}
+
+func pick(tasks []td.Task, kind string) (Target, error) {
 	groups := map[Target][]string{}
 	for _, task := range tasks {
 		if t := targetOf(task); t.Bookmark != "" {
@@ -80,7 +118,7 @@ func (rv Reviewer) Pick() (Target, error) {
 		}
 	}
 	if len(groups) == 0 {
-		return Target{}, errors.New("no in-review task has a bookmark: label")
+		return Target{}, fmt.Errorf("no %s task has a bookmark: label", kind)
 	}
 	var lines []string
 	for t, titles := range groups {

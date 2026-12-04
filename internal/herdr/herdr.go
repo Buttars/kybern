@@ -87,6 +87,16 @@ func (h Herdr) Prompt(pane, text string) error {
 	return err
 }
 
+func (h Herdr) FocusAgent(pane string) error {
+	_, err := h.out("agent", "focus", pane)
+	return err
+}
+
+func (h Herdr) FocusTab(tab string) error {
+	_, err := h.out("tab", "focus", tab)
+	return err
+}
+
 func (h Herdr) CloseTab(tab string) error {
 	_, err := h.out("tab", "close", tab)
 	return err

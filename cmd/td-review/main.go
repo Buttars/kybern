@@ -4,6 +4,8 @@
 //	td-review                 pick from the bookmarks of in-review tasks
 //	td-review approve [--all] approve in-review tasks of the current workspace's bookmark
 //	                          (fzf pick, or all); other flags go to `td approve`
+//	td-review go [ID]         focus the herdr tab of the agent working on that task
+//	                          (or pick among open tasks)
 //	td-review --closed ID     TD_CLOSE_HOOK: land the bookmark once all its tasks are closed
 package main
 
@@ -27,6 +29,9 @@ const help = `td-review: read and land the work behind td tasks.
   td-review                 pick among the bookmarks of in-review tasks
   td-review approve [--all] approve in-review tasks of the current workspace's bookmark
                             (pick with fzf, or all); other flags go to td approve
+  td-review go [ID]         jump to the herdr tab of the agent working on the task
+                            (without ID, pick among open tasks with a bookmark); o in
+                            td monitor runs it (TD_GO_COMMAND)
   td-review --closed ID     td's TD_CLOSE_HOOK: once every task labelled with the
                             task's bookmark is closed, land it (ai-ws land)
 
@@ -36,7 +41,7 @@ selected task. Setup and configuration: ai-ws --help.
 `
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: td-review [ID] | approve [--all] [td approve flags] | --closed ID\nrun td-review --help for details")
+	fmt.Fprintln(os.Stderr, "usage: td-review [ID] | approve [--all] [td approve flags] | go [ID] | --closed ID\nrun td-review --help for details")
 	os.Exit(2)
 }
 
@@ -77,6 +82,29 @@ func main() {
 			flags = args[2:]
 		}
 		if err := rv.Approve(cwd, all, flags); err != nil {
+			fail(err)
+		}
+		return
+	case len(args) > 0 && args[0] == "go":
+		switch len(args) {
+		case 1:
+			target, err = rv.PickOpen()
+		case 2:
+			target, err = rv.TaskTarget(args[1])
+		default:
+			usage()
+		}
+		if err != nil {
+			fail(err)
+		}
+		if target.Bookmark == "" {
+			return
+		}
+		dir, err := target.Dir(rv.Projects, cwd)
+		if err != nil {
+			fail(err)
+		}
+		if err := rv.Go(dir, target); err != nil {
 			fail(err)
 		}
 		return

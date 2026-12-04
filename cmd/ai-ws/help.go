@@ -15,13 +15,13 @@ COMMANDS
   ai-ws whoami             print the GitHub account this repo is handled as
   ai-ws watchd             run the background service (normally started for you)
 
-  td-review ID | td-review | td-review approve [--all] | td-review --closed ID
+  td-review ID | td-review | td-review approve [--all] | td-review go [ID] | td-review --closed ID
                            see td-review --help
 
 HOW IT FITS TOGETHER
   A td task carries bookmark:NAME (and repo:<dir> when the bookmark lives in another
   repo under ~/Projects). Press d in td monitor, or run td-review ID, to read the
-  bookmark's diff. Closing the last task with that label lands the bookmark. In PR mode
+  bookmark's diff; press o to jump to the agent working on it. Closing the last task with that label lands the bookmark. In PR mode
   the agent stays until the PR merges: watchd relays review comments and failing checks
   to it, and removes the workspace and tab after the merge. Stacked bookmarks wait for
   the one below to reach trunk, then land on their own.
