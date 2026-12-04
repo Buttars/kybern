@@ -20,7 +20,7 @@ COMMANDS
 
 HOW IT FITS TOGETHER
   A td task carries bookmark:NAME (and repo:<dir> when the bookmark lives in another
-  repo under ~/Projects). Press v in td monitor, or run td-review ID, to read the
+  repo under ~/Projects). Press d in td monitor, or run td-review ID, to read the
   bookmark's diff. Closing the last task with that label lands the bookmark. In PR mode
   the agent stays until the PR merges: watchd relays review comments and failing checks
   to it, and removes the workspace and tab after the merge. Stacked bookmarks wait for

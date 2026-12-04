@@ -31,7 +31,7 @@ const help = `td-review: read and land the work behind td tasks.
                             task's bookmark is closed, land it (ai-ws land)
 
 Tasks link to work through labels: bookmark:NAME, plus repo:<dir> when the bookmark
-lives in another repo under ~/Projects. In td monitor, v runs td-review on the
+lives in another repo under ~/Projects. In td monitor, d runs td-review on the
 selected task. Setup and configuration: ai-ws --help.
 `
 
