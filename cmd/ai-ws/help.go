@@ -30,10 +30,26 @@ COMMANDS
 HOW IT FITS TOGETHER
   A td task carries bookmark:NAME (and repo:<dir> when the bookmark lives in another
   repo under ~/Projects). Press d in td monitor, or run td-review ID, to read the
-  bookmark's diff; press o to jump to the agent working on it. Closing the last task with that label lands the bookmark. In PR mode
-  the agent stays until the PR merges: watchd relays review comments and failing checks
-  to it, and removes the workspace and tab after the merge. Stacked bookmarks wait for
-  the one below to reach trunk, then land on their own.
+  bookmark's diff; press o to jump to the agent working on it. Closing the last task
+  with that label lands the bookmark. In PR mode the agent stays until the PR merges:
+  watchd relays review comments and failing checks to it, and removes the workspace and
+  tab after the merge. Stacked bookmarks wait for the one below to reach trunk, then
+  land on their own.
+
+UNATTENDED PICKUP (repos that set ai-ws.pickup = true)
+  watchd starts agents with ai-ws task on tasks that can be picked up: open, specified
+  (a description and acceptance criteria), without the hold or needs-info label, not
+  deferred, without a bookmark: label, and with every dependency in review or closed.
+  Higher priority goes first, then older. When a dependency is still in review, the new
+  bookmark is built on top of the dependency's.
+  - An open task that is not specified gets the needs-info label and one comment naming
+    the missing field; the label comes off once the field is filled in.
+  - hold keeps a specified task from starting until you remove the label; td defer
+    parks it until a date.
+  - A rejected task goes back to its agent with the review comments (ai-ws tell), or to
+    a new agent on the same bookmark when its tab was pruned.
+  - A task whose agent or tab is gone is blocked "agent gone"; a stacked bookmark left
+    conflicted by a rebase blocks its task, naming the files.
 
 SETUP, ON EACH MACHINE
   1. Switch to a configuration that includes the ai capability, then open a new shell
@@ -45,6 +61,9 @@ SETUP, ON EACH MACHINE
 
 PER-REPO SETTINGS (jj config set --repo KEY VALUE)
   ai-ws.land = push        push to trunk instead of opening a PR (default: pr)
+  ai-ws.pickup = true      let watchd start agents on tasks on its own (default: off)
+  ai-ws.max-agents = N     most agents watchd keeps running for the repo's tasks
+                           (default 2); blocked and in-review tasks don't count
   ai-ws.github-login = L   handle the repo as GitHub account L. Otherwise the account
                            comes from jj's user.email when it is a GitHub noreply address
                            (ID+LOGIN@users.noreply.github.com), else from the account the
