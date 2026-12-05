@@ -10,12 +10,12 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"ai-ws/internal/config"
+	"ai-ws/internal/monitor"
 	"ai-ws/internal/review"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
@@ -137,11 +137,4 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// holdForMonitor waits for Enter when td monitor handed over its terminal, which
-// it redraws the moment td-review exits, taking any message with it.
-func holdForMonitor() {
-	if os.Getenv("TD_MONITOR") != "" {
-		fmt.Fprint(os.Stderr, "td-review: press enter to return to td monitor ")
-		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-	}
-}
+func holdForMonitor() { monitor.Hold("td-review") }

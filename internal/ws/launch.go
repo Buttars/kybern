@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ai-ws/internal/jj"
+	"ai-ws/internal/pickup"
 	"ai-ws/internal/state"
 	"ai-ws/internal/td"
 )
@@ -99,12 +100,31 @@ type Launch struct {
 	NoWait bool
 }
 
+// startable refuses a task that already has an agent, is past open, or is not
+// specified. hold is deliberately not checked: starting a task by hand is how
+// the user overrides it.
+func startable(t td.Task) error {
+	if b := t.Label("bookmark"); b != "" {
+		return fmt.Errorf("%s already has agent %s; press o in td monitor or run td-review go %s to reach it", t.ID, b, t.ID)
+	}
+	if t.Status != "open" {
+		return fmt.Errorf("%s is %s; only open tasks can be started", t.ID, t.Status)
+	}
+	if missing := pickup.Missing(t); len(missing) > 0 {
+		return fmt.Errorf("%s is missing its %s; add them with td update %s", t.ID, strings.Join(missing, " and "), t.ID)
+	}
+	return nil
+}
+
 // Launch opens a workspace for a td task and starts an agent there, scoped to
 // the task through TD_TASK, and tells it to work the task. It returns the
 // bookmark name.
 func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	task, err := tasks.Show(l.Task)
 	if err != nil {
+		return "", err
+	}
+	if err := startable(task); err != nil {
 		return "", err
 	}
 	base := "trunk()"

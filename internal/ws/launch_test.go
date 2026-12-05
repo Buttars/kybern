@@ -81,7 +81,7 @@ func launch(t *testing.T, e *testrepo.Env, l ws.Launch) string {
 
 func TestLaunchLabelsBeforeAgentAndScopesTab(t *testing.T) {
 	e := testrepo.New(t)
-	e.Tasks = []td.Task{{ID: "td-1", Title: "Add a thing", Status: "open"}}
+	e.Tasks = []td.Task{spec("td-1", "Add a thing")}
 
 	name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"})
 
@@ -119,7 +119,7 @@ func TestLaunchLabelsBeforeAgentAndScopesTab(t *testing.T) {
 func TestLaunchStacksOnParent(t *testing.T) {
 	e := testrepo.New(t)
 	e.Workspace("parent", "master", "p.txt", "p\n")
-	e.Tasks = []td.Task{{ID: "td-2", Title: "Child", Status: "open"}}
+	e.Tasks = []td.Task{spec("td-2", "Child")}
 
 	launch(t, e, ws.Launch{Task: "td-2", On: "parent", Agent: "claude"})
 
@@ -130,7 +130,7 @@ func TestLaunchStacksOnParent(t *testing.T) {
 
 func TestLaunchUndoesWorkspaceWhenLabelFails(t *testing.T) {
 	e := testrepo.New(t)
-	e.Tasks = []td.Task{{ID: "td-1", Title: "Thing", Status: "open"}}
+	e.Tasks = []td.Task{spec("td-1", "Thing")}
 	e.Fail["td update"] = true
 
 	if _, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Agent: "claude"}); err == nil {
@@ -150,7 +150,7 @@ func TestLaunchUndoesWorkspaceWhenLabelFails(t *testing.T) {
 func TestLaunchNoWaitKeepsPromptForLateAgent(t *testing.T) {
 	e := testrepo.New(t)
 	e.LateAgents = true
-	e.Tasks = []td.Task{{ID: "td-1", Title: "Slow start", Status: "open"}}
+	e.Tasks = []td.Task{spec("td-1", "Slow start")}
 
 	name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude", NoWait: true})
 
@@ -167,5 +167,66 @@ func TestLaunchNoWaitKeepsPromptForLateAgent(t *testing.T) {
 	}
 	if got := e.Called("herdr", "agent prompt"); len(got) != 1 || !strings.HasSuffix(got[0], "Work td-1.") {
 		t.Fatalf("prompts = %v", got)
+	}
+}
+
+func spec(id, title string) td.Task {
+	return td.Task{ID: id, Title: title, Status: "open", Description: "goal", Acceptance: "- done"}
+}
+
+func TestLaunchRefusesTasksNotReadyToStart(t *testing.T) {
+	withAgent := spec("td-1", "Thing")
+	withAgent.Labels = []string{"bookmark:other"}
+	inReview := spec("td-1", "Thing")
+	inReview.Status = "in_review"
+	noAcceptance := spec("td-1", "Thing")
+	noAcceptance.Acceptance = " "
+	for name, c := range map[string]struct {
+		task td.Task
+		want string
+	}{
+		"has an agent":  {withAgent, "already has agent other"},
+		"not open":      {inReview, "td-1 is in_review"},
+		"not specified": {noAcceptance, "missing its acceptance criteria"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := testrepo.New(t)
+			e.Tasks = []td.Task{c.task}
+			labels := slices.Clone(c.task.Labels)
+
+			_, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Agent: "claude"})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want it to mention %q", err, c.want)
+			}
+			if exists(e.WS("thing")) || len(e.Called("td", "update")) != 0 || len(e.Called("herdr", "tab create")) != 0 {
+				t.Fatal("refused launch left a workspace, label or tab behind")
+			}
+			if !slices.Equal(e.Tasks[0].Labels, labels) {
+				t.Fatalf("labels changed to %v", e.Tasks[0].Labels)
+			}
+		})
+	}
+}
+
+func TestLaunchIgnoresHold(t *testing.T) {
+	e := testrepo.New(t)
+	held := spec("td-1", "Held thing")
+	held.Labels = []string{"hold"}
+	e.Tasks = []td.Task{held}
+
+	if name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"}); name != "held-thing" {
+		t.Fatalf("name = %q", name)
+	}
+}
+
+func TestLaunchFocus(t *testing.T) {
+	for _, focus := range []bool{true, false} {
+		e := testrepo.New(t)
+		e.Tasks = []td.Task{spec("td-1", "Thing")}
+		launch(t, e, ws.Launch{Task: "td-1", Agent: "claude", Focus: focus})
+		tabs := e.Called("herdr", "tab create")
+		if len(tabs) != 1 || strings.Contains(tabs[0], "--no-focus") == focus {
+			t.Fatalf("focus %v: tab create = %v", focus, tabs)
+		}
 	}
 }

@@ -2,9 +2,10 @@
 //
 //	ai-ws NAME               add workspace ../<repo>-NAME with bookmark NAME and open a herdr tab
 //	                         running the agent there
-//	ai-ws task ID [--on BOOKMARK]
+//	ai-ws task ID [--on BOOKMARK] [--no-focus]
 //	                         open a workspace named after td task ID, label the task bookmark:NAME and
-//	                         start an agent on it (TD_TASK set), built on BOOKMARK or trunk()
+//	                         start an agent on it (TD_TASK set), built on BOOKMARK or trunk(); refused
+//	                         for a task with an agent, not open, or missing description or acceptance
 //	ai-ws done NAME          remove the workspace (refused while it has uncommitted changes) and close its tab
 //	ai-ws land NAME          rebase NAME onto trunk; open a PR and hand it to the agent, or push to trunk
 //	                         when ai-ws.land = push
@@ -32,6 +33,7 @@ import (
 	"ai-ws/internal/gh"
 	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
+	"ai-ws/internal/monitor"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
 	"ai-ws/internal/td"
@@ -40,7 +42,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] | done NAME | land NAME | tell NAME MESSAGE | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
 	os.Exit(2)
 }
 
@@ -95,12 +97,20 @@ func main() {
 		need(2)
 		err = lander().Land(args[1])
 	case "task":
-		if len(args) != 2 && (len(args) != 4 || args[2] != "--on") {
+		if len(args) < 2 {
 			usage()
 		}
 		l := ws.Launch{Task: args[1], HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: repo.AgentCommand(cfg, ws.DefaultAgent()), Focus: true}
-		if len(args) == 4 {
-			l.On = args[3]
+		for rest := args[2:]; len(rest) > 0; rest = rest[1:] {
+			switch {
+			case rest[0] == "--no-focus":
+				l.Focus = false
+			case rest[0] == "--on" && len(rest) > 1:
+				l.On = rest[1]
+				rest = rest[1:]
+			default:
+				usage()
+			}
 		}
 		var name string
 		if name, err = repo.Launch(td.TD{R: r, Dir: repo.Root}, l); name != "" {
@@ -210,6 +220,7 @@ func followPR(repo *ws.Repo, lander *land.Lander, name string) error {
 
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "ai-ws:", err)
+	monitor.Hold("ai-ws")
 	os.Exit(1)
 }
 
