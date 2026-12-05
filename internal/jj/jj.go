@@ -146,6 +146,23 @@ func (j JJ) Snapshot() error {
 	return err
 }
 
+// UpdateStale brings the stale workspace in Dir up to date. Changes it had
+// not snapshotted are not kept on disk: jj records them in a divergent copy of
+// the working-copy commit and checks out a fresh one.
+func (j JJ) UpdateStale() error {
+	return j.show("workspace", "update-stale")
+}
+
+// ChangeID returns the change id of the single commit rev.
+func (j JJ) ChangeID(rev string) (string, error) {
+	out, err := j.out("log", "--no-graph", "--ignore-working-copy", "-r", rev, "-T", "change_id")
+	return strings.TrimSpace(out), err
+}
+
+func (j JJ) Edit(rev string) error { return j.show("edit", rev) }
+
+func (j JJ) Abandon(rev string) error { return j.show("abandon", rev) }
+
 func (j JJ) Fetch() error {
 	_, err := j.out("git", "fetch")
 	return err

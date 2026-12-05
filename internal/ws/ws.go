@@ -74,6 +74,62 @@ func (r *Repo) Clean(name string) (bool, error) {
 	return r.JJ.Has(jj.WorkingCopy(name) + " & empty()")
 }
 
+// ErrBusy means NAME's agent is mid-turn, so its files may be changing.
+var ErrBusy = errors.New("its agent is working")
+
+// Freshen updates NAME's stale workspace, as rewriting a commit below it from
+// another workspace leaves it. jj moves changes it had not snapshotted into a
+// divergent copy of the working-copy commit; Freshen checks that copy out
+// again so they are back on disk. It refuses while the agent is working: a
+// file written during the update could be lost.
+func (r *Repo) Freshen(name string) error {
+	tab, err := r.Herdr.TabID(r.TabLabel(name))
+	if err != nil {
+		return err
+	}
+	if tab != "" {
+		agent, err := r.Herdr.AgentInTab(tab)
+		if err != nil {
+			return err
+		}
+		if agent != nil && !agent.Idle() {
+			return ErrBusy
+		}
+	}
+	in := r.JJ.In(r.Dir(name))
+	if err := in.UpdateStale(); err != nil {
+		return err
+	}
+	wc := jj.WorkingCopy(name)
+	change, err := r.JJ.ChangeID(wc)
+	if err != nil {
+		return err
+	}
+	fresh, err := r.JJ.Revs(wc)
+	if err != nil || len(fresh) != 1 {
+		return fmt.Errorf("resolving %s: %v", wc, err)
+	}
+	kept, err := r.JJ.Revs("change_id(" + change + ") ~ " + wc)
+	if err != nil {
+		return err
+	}
+	switch len(kept) {
+	case 0:
+		return nil
+	case 1:
+		if err := in.Edit(kept[0]); err != nil {
+			return err
+		}
+		// jj abandons an empty working copy it moves off on its own.
+		if left, _ := r.JJ.Has(fresh[0] + " & visible()"); !left {
+			return nil
+		}
+		return in.Abandon(fresh[0])
+	default:
+		return fmt.Errorf("working copy of %s is divergent %d ways", name, len(kept)+1)
+	}
+}
+
 // Remove forgets NAME's workspace, deletes its directory and closes its tab.
 // It is the only code that deletes a workspace, and it refuses unless the
 // workspace is verifiably clean. Closing the tab comes last: when the caller

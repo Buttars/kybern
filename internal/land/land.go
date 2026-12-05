@@ -101,6 +101,9 @@ func (l *Lander) Land(name string) error {
 	}
 
 	clean, err := r.Clean(name)
+	if err != nil && r.Freshen(name) == nil {
+		clean, err = r.Clean(name)
+	}
 	if err != nil {
 		l.ask(name, "not landed: "+err.Error()+"; check its files, run 'jj workspace update-stale' there, then 'ai-ws land "+name+"'")
 		return ErrNotLanded

@@ -213,6 +213,87 @@ func TestStackedLandsAfterSquashedParent(t *testing.T) {
 	}
 }
 
+// staleStack stacks s2 on s1, puts s1 up for review, then has s1's agent
+// amend s1 from its own workspace, which leaves s2's working copy stale, and
+// squash-merges s1. before runs ahead of the amend.
+func staleStack(t *testing.T, s2Status string, before func(e *testrepo.Env)) (*testrepo.Env, *land.Lander) {
+	t.Helper()
+	e := testrepo.New(t)
+	e.Workspace("s1", "master", "s1.txt", "a\n")
+	e.Workspace("s2", "s1", "s2.txt", "two\n")
+	e.Tab("s1", "idle")
+	e.Tab("s2", "idle")
+	l := lander(e)
+	if err := l.Land("s2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Land("s1"); err != nil {
+		t.Fatal(err)
+	}
+	if before != nil {
+		before(e)
+	}
+	e.Write("s1", "s1.txt", "a, reviewed\n")
+	e.Sh(e.WS("s1"), "jj", "squash")
+	if _, err := (run.Exec{}).Run(run.Cmd{Dir: e.WS("s2"), Name: "jj", Args: []string{"st"}}); err == nil {
+		t.Fatal("s2 is not stale; the test reproduces nothing")
+	}
+
+	e.JJ("new", "master", "-m", "s1 squashed")
+	e.Write("", "s1.txt", "a, reviewed\n")
+	e.JJ("bookmark", "set", "master", "-r", "@")
+	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	e.JJ("new")
+	e.PRs[1].State = "MERGED"
+	e.Tab("s2", s2Status)
+	if err := l.Merged("s1"); err != nil {
+		t.Fatal(err)
+	}
+	return e, l
+}
+
+func TestStaleStackedLandsWhenAgentIdle(t *testing.T) {
+	e, _ := staleStack(t, "idle", nil)
+	if len(e.PRs) != 2 {
+		t.Fatalf("PRs = %d, want s2's opened after the merge", len(e.PRs))
+	}
+	if got := e.Log(`::bookmarks(exact:"s2") ~ ::master`); !slices.Equal(got, []string{"s2 work"}) {
+		t.Fatalf("s2 lands with %v, want only its own commit", got)
+	}
+}
+
+func TestStaleStackedWaitsForWorkingAgent(t *testing.T) {
+	e, _ := staleStack(t, "working", nil)
+	if len(e.PRs) != 1 {
+		t.Fatal("stale workspace landed while its agent was working")
+	}
+	if got := e.Called("jj", "update-stale"); len(got) != 0 {
+		t.Fatalf("updated a working agent's workspace: %v", got)
+	}
+	if got := e.Called("herdr", "update-stale"); len(got) != 1 {
+		t.Fatalf("notifications = %v, want one telling the user to run update-stale", got)
+	}
+}
+
+func TestStaleStackedKeepsUnsnapshottedFiles(t *testing.T) {
+	e, _ := staleStack(t, "idle", func(e *testrepo.Env) {
+		// Written but never seen by jj before the workspace went stale.
+		e.Write("s2", "draft.txt", "draft\n")
+	})
+	if data, err := os.ReadFile(e.WS("s2") + "/draft.txt"); err != nil || string(data) != "draft\n" {
+		t.Fatalf("draft.txt = %q, %v; want it back on disk", data, err)
+	}
+	if got := e.Log("divergent()"); len(got) != 0 {
+		t.Fatalf("divergent commits left: %v", got)
+	}
+	if len(e.PRs) != 1 {
+		t.Fatal("landed a workspace with uncommitted changes")
+	}
+	if got := e.Called("herdr", "uncommitted"); len(got) == 0 {
+		t.Fatal("nobody told about the uncommitted changes")
+	}
+}
+
 func TestAgentAccountOpensThePR(t *testing.T) {
 	e := testrepo.New(t)
 	e.Workspace("w1", "master", "w1.txt", "one\n")
