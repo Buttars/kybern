@@ -17,10 +17,17 @@ type TD struct {
 }
 
 type Task struct {
-	ID     string   `json:"id"`
-	Title  string   `json:"title"`
-	Status string   `json:"status"`
-	Labels []string `json:"labels"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Type        string   `json:"type,omitempty"`
+	Status      string   `json:"status"`
+	Labels      []string `json:"labels"`
+	Description string   `json:"description,omitempty"`
+	Acceptance  string   `json:"acceptance,omitempty"`
+	Priority    string   `json:"priority,omitempty"`
+	CreatedAt   string   `json:"created_at,omitempty"`
+	// DeferUntil is a local YYYY-MM-DD date.
+	DeferUntil string `json:"defer_until,omitempty"`
 }
 
 // Label returns the value of the task's first `key:value` label.
@@ -88,4 +95,37 @@ func (t TD) InReview() ([]Task, error) {
 	var tasks []Task
 	err := t.json(&tasks, "in-review")
 	return tasks, err
+}
+
+// All lists every task, closed and deferred included.
+func (t TD) All() ([]Task, error) {
+	var tasks []Task
+	err := t.json(&tasks, "list", "--all", "--limit", "0")
+	return tasks, err
+}
+
+// Deps returns the IDs of the tasks id depends on.
+func (t TD) Deps(id string) ([]string, error) {
+	var out struct {
+		Dependencies []string `json:"dependencies"`
+	}
+	err := t.json(&out, "dep", id)
+	return out.Dependencies, err
+}
+
+func (t TD) AddLabel(id, label string) error {
+	return t.do("update", id, "--add-label", label)
+}
+
+func (t TD) RemoveLabel(id, label string) error {
+	return t.do("update", id, "--remove-label", label)
+}
+
+func (t TD) Comment(id, text string) error {
+	return t.do("comment", id, text)
+}
+
+func (t TD) do(args ...string) error {
+	_, err := t.R.Run(run.Cmd{Dir: t.Dir, Name: "td", Args: args})
+	return err
 }

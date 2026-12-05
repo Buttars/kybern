@@ -1,0 +1,185 @@
+package pickup
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ai-ws/internal/run"
+	"ai-ws/internal/td"
+)
+
+var now = time.Date(2026, 12, 5, 12, 0, 0, 0, time.Local)
+
+func task(id string) td.Task {
+	return td.Task{
+		ID: id, Type: "task", Status: "open", Priority: "P2",
+		Description: "goal", Acceptance: "- done",
+		CreatedAt: "2026-12-01T00:00:00Z",
+	}
+}
+
+func ids(ts []td.Task) []string {
+	var out []string
+	for _, t := range ts {
+		out = append(out, t.ID)
+	}
+	return out
+}
+
+func TestEligibleConditions(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(*td.Task)
+		// deps maps x's dependencies to their status; "" leaves the task out
+		// of td's list.
+		deps map[string]string
+		want bool
+	}{
+		{"open and specified", func(*td.Task) {}, nil, true},
+		{"in progress", func(t *td.Task) { t.Status = "in_progress" }, nil, false},
+		{"blocked", func(t *td.Task) { t.Status = "blocked" }, nil, false},
+		{"in review", func(t *td.Task) { t.Status = "in_review" }, nil, false},
+		{"closed", func(t *td.Task) { t.Status = "closed" }, nil, false},
+		{"epic", func(t *td.Task) { t.Type = "epic" }, nil, false},
+		{"no description", func(t *td.Task) { t.Description = "" }, nil, false},
+		{"blank description", func(t *td.Task) { t.Description = " \n\t" }, nil, false},
+		{"no acceptance", func(t *td.Task) { t.Acceptance = "" }, nil, false},
+		{"held", func(t *td.Task) { t.Labels = []string{"x", Hold} }, nil, false},
+		{"needs info", func(t *td.Task) { t.Labels = []string{NeedsInfo} }, nil, false},
+		{"deferred to tomorrow", func(t *td.Task) { t.DeferUntil = "2026-12-06" }, nil, false},
+		{"deferred until today", func(t *td.Task) { t.DeferUntil = "2026-12-05" }, nil, true},
+		{"deferred in the past", func(t *td.Task) { t.DeferUntil = "2026-11-01" }, nil, true},
+		{"has a bookmark", func(t *td.Task) { t.Labels = []string{"bookmark:b"} }, nil, false},
+		{"other labels", func(t *td.Task) { t.Labels = []string{"pkgs/ai-ws", "holdout"} }, nil, true},
+		{"dep in review", nil, map[string]string{"d": "in_review"}, true},
+		{"dep closed", nil, map[string]string{"d": "closed"}, true},
+		{"dep open", nil, map[string]string{"d": "open"}, false},
+		{"dep in progress", nil, map[string]string{"d": "in_progress"}, false},
+		{"dep missing", nil, map[string]string{"d": ""}, false},
+		{"one dep of two unmet", nil, map[string]string{"d": "closed", "e": "open"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			x := task("x")
+			if tt.edit != nil {
+				tt.edit(&x)
+			}
+			tasks := []td.Task{x}
+			deps := map[string][]string{}
+			for id, status := range tt.deps {
+				deps["x"] = append(deps["x"], id)
+				if status != "" {
+					tasks = append(tasks, td.Task{ID: id, Status: status})
+				}
+			}
+			got := slices.Contains(ids(Eligible(tasks, deps, now)), "x")
+			if got != tt.want {
+				t.Errorf("eligible = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestEligibleOrder(t *testing.T) {
+	at := func(id, prio, created string) td.Task {
+		x := task(id)
+		x.Priority, x.CreatedAt = prio, created
+		return x
+	}
+	tasks := []td.Task{
+		at("p2-new", "P2", "2026-12-03T00:00:00Z"),
+		at("none", "", "2026-01-01T00:00:00Z"),
+		at("p0", "P0", "2026-12-04T00:00:00Z"),
+		// Earlier in UTC than p2-new despite the later-looking string.
+		at("p2-old", "P2", "2026-12-03T01:00:00+05:00"),
+		at("p1", "P1", "2026-12-05T00:00:00Z"),
+	}
+	want := []string{"p0", "p1", "p2-old", "p2-new", "none"}
+	if got := ids(Eligible(tasks, nil, now)); !slices.Equal(got, want) {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+}
+
+func TestNeedsInfoActions(t *testing.T) {
+	bare := task("bare")
+	bare.Description, bare.Acceptance = "", ""
+	noAC := task("no-ac")
+	noAC.Acceptance = ""
+	skipped := func(id string, edit func(*td.Task)) td.Task {
+		x := task(id)
+		x.Acceptance = ""
+		edit(&x)
+		return x
+	}
+	tasks := []td.Task{
+		bare, noAC, task("fine"),
+		skipped("epic", func(t *td.Task) { t.Type = "epic" }),
+		skipped("held", func(t *td.Task) { t.Labels = []string{Hold} }),
+		skipped("worked", func(t *td.Task) { t.Labels = []string{"bookmark:b"} }),
+		skipped("closed", func(t *td.Task) { t.Status = "closed" }),
+	}
+
+	got := NeedsInfoActions(tasks)
+	if len(got) != 2 || got[0].ID != "bare" || got[1].ID != "no-ac" || !got[0].Add || !got[1].Add {
+		t.Fatalf("actions = %+v, want add on bare and no-ac", got)
+	}
+	if !strings.Contains(got[0].Comment, "description and acceptance criteria") ||
+		strings.Contains(got[1].Comment, "description") {
+		t.Fatalf("comments don't name the missing fields: %q / %q", got[0].Comment, got[1].Comment)
+	}
+
+	// After applying, the label is present: a second poll must do nothing.
+	for i := range tasks[:2] {
+		tasks[i].Labels = append(tasks[i].Labels, NeedsInfo)
+	}
+	if got := NeedsInfoActions(tasks); len(got) != 0 {
+		t.Fatalf("second poll = %+v, want no actions", got)
+	}
+
+	tasks[1].Acceptance = "- done"
+	if got := NeedsInfoActions(tasks); len(got) != 1 || got[0] != (Action{ID: "no-ac"}) {
+		t.Fatalf("after filling in = %+v, want removal from no-ac", got)
+	}
+}
+
+func TestApply(t *testing.T) {
+	var calls []string
+	fail := ""
+	r := run.Func(func(c run.Cmd) (string, error) {
+		calls = append(calls, c.String())
+		if fail != "" && strings.HasPrefix(c.String(), fail) {
+			return "", errors.New("boom")
+		}
+		return "", nil
+	})
+	tdc := td.TD{R: r}
+	actions := []Action{{ID: "a", Add: true, Comment: "hi"}, {ID: "b"}}
+
+	if err := Apply(tdc, actions); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"td update a --add-label needs-info",
+		"td comment a hi",
+		"td update b --remove-label needs-info",
+	}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("calls = %q, want %q", calls, want)
+	}
+
+	calls, fail = nil, "td comment"
+	if err := Apply(tdc, actions); err == nil {
+		t.Fatal("want the comment failure returned")
+	}
+	want = []string{
+		"td update a --add-label needs-info",
+		"td comment a hi",
+		"td update a --remove-label needs-info",
+	}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("calls = %q, want the label rolled back so the next poll retries", calls)
+	}
+}
