@@ -26,6 +26,7 @@ type Task struct {
 	Acceptance  string   `json:"acceptance,omitempty"`
 	Priority    string   `json:"priority,omitempty"`
 	CreatedAt   string   `json:"created_at,omitempty"`
+	UpdatedAt   string   `json:"updated_at,omitempty"`
 	// DeferUntil is a local YYYY-MM-DD date.
 	DeferUntil string `json:"defer_until,omitempty"`
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"ai-ws/internal/herdr"
 	"ai-ws/internal/jj"
@@ -140,8 +141,13 @@ func (r *Repo) Tell(name, text string) error {
 	return Deliver(r.Store, r.Herdr)
 }
 
+// AgentGrace is how long a tab may go without an agent before ai-ws takes the
+// agent for gone: one starts some seconds after its tab opens.
+var AgentGrace = 10 * time.Minute
+
 // Deliver sends each agent its oldest queued message if it is idle. A message
-// whose tab is gone goes to the user instead.
+// whose tab is gone, or has had no agent for AgentGrace, goes to the user
+// instead.
 func Deliver(store state.Store, h herdr.Herdr) error {
 	unlock, err := store.Lock("queue")
 	if err != nil {
@@ -171,6 +177,9 @@ func Deliver(store state.Store, h herdr.Herdr) error {
 			}
 		}
 		if agent == nil {
+			if tab != "" && time.Since(m.Queued) < AgentGrace {
+				continue
+			}
 			repo.Notify(m.Name, "no agent to tell: "+m.Text, "request")
 			if err := store.Done(m); err != nil {
 				return err

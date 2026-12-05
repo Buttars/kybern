@@ -146,3 +146,26 @@ func TestLaunchUndoesWorkspaceWhenLabelFails(t *testing.T) {
 		t.Fatal("agent started without a label")
 	}
 }
+
+func TestLaunchNoWaitKeepsPromptForLateAgent(t *testing.T) {
+	e := testrepo.New(t)
+	e.LateAgents = true
+	e.Tasks = []td.Task{{ID: "td-1", Title: "Slow start", Status: "open"}}
+
+	name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude", NoWait: true})
+
+	repo := e.Repo()
+	if err := ws.Deliver(e.Store, repo.Herdr); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Called("herdr", "notification"); len(got) != 0 {
+		t.Fatalf("notifications = %v, want the prompt kept for the agent", got)
+	}
+	e.Tab(name, "idle")
+	if err := ws.Deliver(e.Store, repo.Herdr); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Called("herdr", "agent prompt"); len(got) != 1 || !strings.HasSuffix(got[0], "Work td-1.") {
+		t.Fatalf("prompts = %v", got)
+	}
+}

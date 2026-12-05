@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
@@ -47,8 +48,13 @@ type Env struct {
 	AgentAccount string
 	// Tasks is the fake td database.
 	Tasks []td.Task
+	// Deps maps a task ID to the IDs it depends on.
+	Deps map[string][]string
 	// Hook, when set, runs after every real jj command.
 	Hook func(c run.Cmd)
+	// LateAgents leaves a new tab without an agent, as herdr reports it until
+	// the agent has started.
+	LateAgents bool
 	// Fail makes any command whose String() contains a key fail.
 	Fail map[string]bool
 }
@@ -237,6 +243,9 @@ func (e *Env) herdr(args []string) (string, error) {
 	case "tab create":
 		label := args[slices.Index(args, "--label")+1]
 		e.Agents[label] = "idle"
+		if e.LateAgents {
+			e.Agents[label] = ""
+		}
 		return result(map[string]any{"root_pane": map[string]string{"pane_id": "p:" + label}})
 	case "tab close":
 		delete(e.Agents, strings.TrimPrefix(args[2], "t:"))
@@ -343,15 +352,27 @@ func (e *Env) td(args []string) (string, error) {
 	case "update":
 		for i := range e.Tasks {
 			if e.Tasks[i].ID == args[1] {
+				e.Tasks[i].UpdatedAt = time.Now().Format(time.RFC3339Nano)
 				for j, a := range args {
-					if a == "--add-label" {
+					switch a {
+					case "--add-label":
 						e.Tasks[i].Labels = append(e.Tasks[i].Labels, args[j+1])
+					case "--remove-label":
+						e.Tasks[i].Labels = slices.DeleteFunc(e.Tasks[i].Labels, func(l string) bool { return l == args[j+1] })
 					}
 				}
 				return "", nil
 			}
 		}
 		return "", fmt.Errorf("fake td: no task %s", args[1])
+	case "comment":
+		return "", nil
+	case "dep":
+		deps := e.Deps[args[1]]
+		if deps == nil {
+			deps = []string{}
+		}
+		out = map[string]any{"dependencies": deps}
 	case "in-review":
 		tasks := []td.Task{}
 		for _, t := range e.Tasks {

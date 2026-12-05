@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"ai-ws/internal/state"
 	"ai-ws/internal/testrepo"
@@ -103,5 +104,26 @@ func TestDeliver(t *testing.T) {
 	}
 	if strings.Join(left, ",") != "for busy,second" {
 		t.Fatalf("still queued = %v", left)
+	}
+}
+
+func TestDeliverWaitsForAgentToStart(t *testing.T) {
+	e := testrepo.New(t)
+	repo := e.Repo()
+	e.Tab("new", "")
+	e.Tab("dead", "")
+	for name, at := range map[string]time.Time{"new": time.Now(), "dead": time.Now().Add(-ws.AgentGrace - time.Minute)} {
+		if err := e.Store.Enqueue(state.Message{Repo: repo.Root, Name: name, Text: "for " + name, Queued: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ws.Deliver(e.Store, repo.Herdr); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "for dead") {
+		t.Fatalf("notifications = %v, want only the message past the grace", n)
+	}
+	if msgs, _ := e.Store.Pending(); len(msgs) != 1 || msgs[0].Text != "for new" {
+		t.Fatalf("still queued = %v", msgs)
 	}
 }

@@ -1,7 +1,8 @@
 // Package watchd is the one long-running ai-ws process: it delivers queued
 // messages to agents once they are idle, and follows every open PR until it
 // merges, relaying review comments and failing checks to the agent. In repos
-// that opt into pickup it also blocks in-progress tasks whose agent is gone.
+// that opt into pickup it also blocks in-progress tasks whose agent is gone and
+// starts agents on tasks that can be picked up.
 package watchd
 
 import (
@@ -136,8 +137,8 @@ func (d *Daemon) PollPR(rec state.PR) error {
 	return d.Store.SavePR(rec)
 }
 
-// CheckAgents blocks in-progress tasks whose agent is gone, in every
-// registered repo that has opted into pickup.
+// CheckAgents blocks in-progress tasks whose agent is gone, then starts agents
+// in the slots that frees, in every registered repo that has opted into pickup.
 func (d *Daemon) CheckAgents() {
 	roots, err := d.Store.Repos()
 	if err != nil {
@@ -153,14 +154,22 @@ func (d *Daemon) CheckAgents() {
 		}
 		if err := d.CheckRepoAgents(root); err != nil {
 			fmt.Fprintf(os.Stderr, "watchd: checking agents in %s: %v\n", root, err)
+			// A dead agent still counts until it is blocked, and herdr
+			// failing here would fail the launch after labelling the task.
+			continue
+		}
+		if err := d.PickupRepo(root); err != nil {
+			fmt.Fprintf(os.Stderr, "watchd: picking up tasks in %s: %v\n", root, err)
 		}
 	}
 }
 
 // CheckRepoAgents blocks each in-progress task of root's td database whose
-// bookmark's tab, or the agent in it, is gone. A blocked task is no longer in
-// progress, so it is blocked once. A herdr error stops the check before any
-// task is blocked on its account.
+// bookmark's tab, or the agent in it, is gone. An open task with a bookmark
+// counts as running too, so it is blocked the same way once ws.AgentGrace has
+// passed since it was last updated (labelled, for a launch) and its agent has
+// still not shown up. A blocked task is neither, so it is blocked once. A
+// herdr error stops the check before any task is blocked on its account.
 func (d *Daemon) CheckRepoAgents(root string) error {
 	repo, err := ws.Open(d.R, d.Store, root)
 	if err != nil {
@@ -170,13 +179,13 @@ func (d *Daemon) CheckRepoAgents(root string) error {
 		return nil
 	}
 	tasks := td.TD{R: d.R, Dir: repo.Root}
-	inProgress, err := tasks.InProgress()
+	open, err := tasks.Open()
 	if err != nil {
 		return err
 	}
-	for _, task := range inProgress {
+	for _, task := range open {
 		bookmark := task.Label("bookmark")
-		if bookmark == "" {
+		if bookmark == "" || task.Status != "in_progress" && (task.Status != "open" || launching(task)) {
 			continue
 		}
 		name := repo.Name
@@ -205,6 +214,13 @@ func (d *Daemon) CheckRepoAgents(root string) error {
 		repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
 	}
 	return nil
+}
+
+// launching reports whether an open task was updated within ws.AgentGrace, so
+// its agent may still be starting. A missing or unreadable time counts as old.
+func launching(t td.Task) bool {
+	at, err := time.Parse(time.RFC3339Nano, t.UpdatedAt)
+	return err == nil && time.Since(at) < ws.AgentGrace
 }
 
 // Activity counts review activity newer than seen, leaving out the agent's own

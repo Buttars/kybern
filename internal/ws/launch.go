@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ai-ws/internal/jj"
+	"ai-ws/internal/state"
 	"ai-ws/internal/td"
 )
 
@@ -92,6 +93,9 @@ type Launch struct {
 	HerdrWorkspace string
 	Agent          string
 	Focus          bool
+	// NoWait queues the opening prompt for watchd at once instead of waiting
+	// up to AgentWait for the agent.
+	NoWait bool
 }
 
 // Launch opens a workspace for a td task and starts an agent there, scoped to
@@ -135,6 +139,9 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	label := r.TabLabel(name)
 	if err := r.Herdr.OpenAgentTab(l.HerdrWorkspace, dir, label, l.Agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
 		return name, err
+	}
+	if l.NoWait {
+		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: "Work " + task.ID + "."})
 	}
 	return name, r.prompt(name, "Work "+task.ID+".")
 }
