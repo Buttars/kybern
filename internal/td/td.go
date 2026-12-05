@@ -73,6 +73,17 @@ func (t TD) Open() ([]Task, error) {
 	return tasks, err
 }
 
+func (t TD) InProgress() ([]Task, error) {
+	var tasks []Task
+	err := t.json(&tasks, "list", "--status", "in_progress", "--limit", "0")
+	return tasks, err
+}
+
+func (t TD) Block(id, reason string) error {
+	var out any
+	return t.json(&out, "block", id, "--reason", reason)
+}
+
 func (t TD) InReview() ([]Task, error) {
 	var tasks []Task
 	err := t.json(&tasks, "in-review")

@@ -40,7 +40,7 @@ type Env struct {
 	mu    sync.Mutex
 	Calls []run.Cmd
 	// Agents maps a tab label to the agent status there; the tab exists while
-	// the key does.
+	// the key does, and an empty status is a tab with no agent.
 	Agents map[string]string
 	PRs    map[int]*FakePR
 	// AgentAccount is the login `gh api user` reports (default "agentbot").
@@ -228,6 +228,9 @@ func (e *Env) herdr(args []string) (string, error) {
 	case "agent list":
 		var agents []map[string]string
 		for label, status := range e.Agents {
+			if status == "" {
+				continue
+			}
 			agents = append(agents, map[string]string{"tab_id": "t:" + label, "pane_id": "p:" + label, "agent": "claude", "agent_status": status})
 		}
 		return result(map[string]any{"agents": agents})
@@ -312,14 +315,27 @@ func (e *Env) td(args []string) (string, error) {
 			return `{"error":{"code":"not_found","message":"issue not found: ` + args[1] + `"}}`, fmt.Errorf("exit status 1")
 		}
 	case "list":
-		label := args[slices.Index(args, "--labels")+1]
 		tasks := []td.Task{}
 		for _, t := range e.Tasks {
-			if slices.Contains(t.Labels, label) {
-				tasks = append(tasks, t)
+			if i := slices.Index(args, "--labels"); i >= 0 && !slices.Contains(t.Labels, args[i+1]) {
+				continue
 			}
+			if i := slices.Index(args, "--status"); i >= 0 && t.Status != args[i+1] {
+				continue
+			}
+			tasks = append(tasks, t)
 		}
 		out = tasks
+	case "block":
+		for i := range e.Tasks {
+			if e.Tasks[i].ID == args[1] {
+				e.Tasks[i].Status = "blocked"
+				out = map[string]any{"action": "blocked", "id": args[1]}
+			}
+		}
+		if out == nil {
+			return `{"error":{"code":"not_found","message":"issue not found: ` + args[1] + `"}}`, fmt.Errorf("exit status 1")
+		}
 	case "in-review":
 		tasks := []td.Task{}
 		for _, t := range e.Tasks {

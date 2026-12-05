@@ -1,6 +1,7 @@
 // Package watchd is the one long-running ai-ws process: it delivers queued
 // messages to agents once they are idle, and follows every open PR until it
-// merges, relaying review comments and failing checks to the agent.
+// merges, relaying review comments and failing checks to the agent. In repos
+// that opt into pickup it also blocks in-progress tasks whose agent is gone.
 package watchd
 
 import (
@@ -18,6 +19,7 @@ import (
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
+	"ai-ws/internal/td"
 	"ai-ws/internal/ws"
 )
 
@@ -47,6 +49,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		}
 		if time.Since(polled) >= d.Poll {
 			d.PollAll()
+			d.CheckAgents()
 			polled = time.Now()
 		}
 		select {
@@ -131,6 +134,77 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		rec.FailingHead = pr.HeadRefOid
 	}
 	return d.Store.SavePR(rec)
+}
+
+// CheckAgents blocks in-progress tasks whose agent is gone, in every
+// registered repo that has opted into pickup.
+func (d *Daemon) CheckAgents() {
+	roots, err := d.Store.Repos()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "watchd: reading repos:", err)
+		return
+	}
+	for _, root := range roots {
+		if _, err := os.Stat(root); err != nil {
+			if err := d.Store.DeleteRepo(root); err != nil {
+				fmt.Fprintf(os.Stderr, "watchd: forgetting %s: %v\n", root, err)
+			}
+			continue
+		}
+		if err := d.CheckRepoAgents(root); err != nil {
+			fmt.Fprintf(os.Stderr, "watchd: checking agents in %s: %v\n", root, err)
+		}
+	}
+}
+
+// CheckRepoAgents blocks each in-progress task of root's td database whose
+// bookmark's tab, or the agent in it, is gone. A blocked task is no longer in
+// progress, so it is blocked once. A herdr error stops the check before any
+// task is blocked on its account.
+func (d *Daemon) CheckRepoAgents(root string) error {
+	repo, err := ws.Open(d.R, d.Store, root)
+	if err != nil {
+		return err
+	}
+	if repo.JJ.Config("ai-ws.pickup") != "true" {
+		return nil
+	}
+	tasks := td.TD{R: d.R, Dir: repo.Root}
+	inProgress, err := tasks.InProgress()
+	if err != nil {
+		return err
+	}
+	for _, task := range inProgress {
+		bookmark := task.Label("bookmark")
+		if bookmark == "" {
+			continue
+		}
+		name := repo.Name
+		if r := task.Label("repo"); r != "" {
+			name = r
+		}
+		label := "ai · " + name + "-" + bookmark
+		tab, err := repo.Herdr.TabID(label)
+		if err != nil {
+			return err
+		}
+		reason := "agent gone: tab " + label + " closed"
+		if tab != "" {
+			agent, err := repo.Herdr.AgentInTab(tab)
+			if err != nil {
+				return err
+			}
+			if agent != nil {
+				continue
+			}
+			reason = "agent gone: no agent in tab " + label
+		}
+		if err := tasks.Block(task.ID, reason); err != nil {
+			return fmt.Errorf("blocking %s: %w", task.ID, err)
+		}
+		repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
+	}
+	return nil
 }
 
 // Activity counts review activity newer than seen, leaving out the agent's own

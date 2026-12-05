@@ -9,6 +9,7 @@ import (
 
 	"ai-ws/internal/gh"
 	"ai-ws/internal/land"
+	"ai-ws/internal/td"
 	"ai-ws/internal/testrepo"
 	"ai-ws/internal/watchd"
 )
@@ -118,6 +119,82 @@ func TestSingleInstance(t *testing.T) {
 	err = (&watchd.Daemon{R: e.Runner(), Store: e.Store}).Run(context.Background())
 	if !errors.Is(err, watchd.ErrRunning) {
 		t.Fatalf("second daemon: %v, want ErrRunning", err)
+	}
+}
+
+// pickupRepo registers a pickup repo with one in-progress task on bookmark w1.
+func pickupRepo(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
+	t.Helper()
+	e := testrepo.New(t)
+	e.JJ("config", "set", "--repo", "ai-ws.pickup", "true")
+	if err := e.Store.SaveRepo(e.Repo().Root); err != nil {
+		t.Fatal(err)
+	}
+	e.Tasks = []td.Task{{ID: "td-1", Status: "in_progress", Labels: []string{"bookmark:w1"}}}
+	return e, &watchd.Daemon{R: e.Runner(), Store: e.Store}
+}
+
+func blocks(e *testrepo.Env) []string { return e.Called("td", "block") }
+
+func TestBlocksTaskWhoseTabIsGone(t *testing.T) {
+	e, d := pickupRepo(t)
+	d.CheckAgents()
+	got := blocks(e)
+	if len(got) != 1 || !strings.Contains(got[0], "td-1") || !strings.Contains(got[0], "agent gone: tab ai · proj-w1 closed") {
+		t.Fatalf("blocks = %v", got)
+	}
+	d.CheckAgents()
+	if len(blocks(e)) != 1 {
+		t.Fatalf("blocked again: %v", blocks(e))
+	}
+}
+
+func TestBlocksTaskWhoseAgentIsGone(t *testing.T) {
+	e, d := pickupRepo(t)
+	e.Tab("w1", "")
+	d.CheckAgents()
+	if got := blocks(e); len(got) != 1 || !strings.Contains(got[0], "agent gone: no agent in tab ai · proj-w1") {
+		t.Fatalf("blocks = %v", got)
+	}
+}
+
+func TestLiveAgentNotBlocked(t *testing.T) {
+	e, d := pickupRepo(t)
+	e.Tab("w1", "working")
+	e.Tasks = append(e.Tasks,
+		td.Task{ID: "td-2", Status: "in_progress"},
+		td.Task{ID: "td-3", Status: "in_review", Labels: []string{"bookmark:w2"}})
+	d.CheckAgents()
+	if got := blocks(e); len(got) != 0 {
+		t.Fatalf("blocks = %v", got)
+	}
+}
+
+func TestRepoLabelNamesTheTab(t *testing.T) {
+	e, d := pickupRepo(t)
+	e.Tasks[0].Labels = append(e.Tasks[0].Labels, "repo:other")
+	e.Agents["ai · other-w1"] = "idle"
+	d.CheckAgents()
+	if got := blocks(e); len(got) != 0 {
+		t.Fatalf("blocks = %v", got)
+	}
+}
+
+func TestHerdrErrorBlocksNothing(t *testing.T) {
+	e, d := pickupRepo(t)
+	e.Fail["tab list"] = true
+	d.CheckAgents()
+	if got := blocks(e); len(got) != 0 {
+		t.Fatalf("blocks = %v", got)
+	}
+}
+
+func TestRepoWithoutPickupIgnored(t *testing.T) {
+	e, d := pickupRepo(t)
+	e.JJ("config", "unset", "--repo", "ai-ws.pickup")
+	d.CheckAgents()
+	if got := e.Called("td", ""); len(got) != 0 {
+		t.Fatalf("td called: %v", got)
 	}
 }
 

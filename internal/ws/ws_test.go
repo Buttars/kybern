@@ -59,6 +59,18 @@ func TestRemoveCleanWorkspace(t *testing.T) {
 	}
 }
 
+func TestCreateRegistersRepo(t *testing.T) {
+	e := testrepo.New(t)
+	repo := e.Repo()
+	if err := repo.Create("w1", "", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	roots, err := e.Store.Repos()
+	if err != nil || len(roots) != 1 || roots[0] != repo.Root {
+		t.Fatalf("Repos = %v, %v; want [%s]", roots, err, repo.Root)
+	}
+}
+
 func TestDeliver(t *testing.T) {
 	e := testrepo.New(t)
 	repo := e.Repo()

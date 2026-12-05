@@ -1,5 +1,6 @@
 // Package state keeps ai-ws's records under $XDG_STATE_HOME/ai-ws: locks, the
-// PRs being followed, bookmarks waiting on a parent, and queued agent messages.
+// PRs being followed, bookmarks waiting on a parent, queued agent messages, and
+// the repos ai-ws has made workspaces in.
 package state
 
 import (
@@ -240,6 +241,37 @@ func (s Store) MarkLanded(repo, name string) error {
 func (s Store) Landed(repo, name string) bool {
 	_, err := os.Stat(s.path("landed", filepath.Base(repo), name+".json"))
 	return err == nil
+}
+
+// Repo is a repo ai-ws has created a workspace in.
+type Repo struct {
+	Root string `json:"root"` // default workspace root
+}
+
+func (s Store) repoPath(root string) string {
+	sum := sha256.Sum256([]byte(root))
+	return s.path("repos", filepath.Base(root)+"-"+hex.EncodeToString(sum[:4])+".json")
+}
+
+func (s Store) SaveRepo(root string) error { return s.write(s.repoPath(root), Repo{Root: root}) }
+
+func (s Store) DeleteRepo(root string) error { return ignoreMissing(os.Remove(s.repoPath(root))) }
+
+// Repos lists the roots of every registered repo.
+func (s Store) Repos() ([]string, error) {
+	files, err := s.list(s.path("repos"))
+	if err != nil {
+		return nil, err
+	}
+	var roots []string
+	for _, f := range files {
+		var r Repo
+		if _, err := s.read(f, &r); err != nil {
+			return nil, err
+		}
+		roots = append(roots, r.Root)
+	}
+	return roots, nil
 }
 
 // Message is a prompt queued for the agent in a workspace's tab.

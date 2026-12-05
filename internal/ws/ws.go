@@ -124,6 +124,9 @@ func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 	if err := r.JJ.BookmarkCreate(name, jj.WorkingCopy(name)); err != nil {
 		return err
 	}
+	if err := r.Store.SaveRepo(r.Root); err != nil {
+		return err
+	}
 	return r.Herdr.OpenAgentTab(herdrWorkspace, dir, r.TabLabel(name), agent)
 }
 
