@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -144,6 +145,33 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: "Work " + task.ID + "."})
 	}
 	return name, r.prompt(name, "Work "+task.ID+".")
+}
+
+// ErrNoBookmark means a relaunch found no bookmark to put the agent back on.
+var ErrNoBookmark = errors.New("bookmark is gone")
+
+// Relaunch starts a new agent for task on its existing bookmark name, whose
+// tab is gone, and queues text as its opening prompt for watchd. The workspace is reused
+// when it is still there, and otherwise added on top of the bookmark.
+func (r *Repo) Relaunch(task, name, agent, text string) error {
+	if ok, err := r.JJ.Has(jj.Bookmark(name)); err != nil {
+		return err
+	} else if !ok {
+		return ErrNoBookmark
+	}
+	dir := r.Dir(name)
+	if !r.exists(name) {
+		if err := r.JJ.WorkspaceAdd(name, dir, jj.Bookmark(name)); err != nil {
+			return err
+		}
+	}
+	if err := r.Store.SaveRepo(r.Root); err != nil {
+		return err
+	}
+	if err := r.Herdr.OpenAgentTab("", dir, r.TabLabel(name), agent, []string{"TD_TASK=" + task}, false); err != nil {
+		return err
+	}
+	return r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: text})
 }
 
 // prompt gives a freshly started agent its first prompt. Until herdr reports

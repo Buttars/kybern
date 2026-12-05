@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"ai-ws/internal/run"
 )
@@ -29,6 +30,35 @@ type Task struct {
 	UpdatedAt   string   `json:"updated_at,omitempty"`
 	// DeferUntil is a local YYYY-MM-DD date.
 	DeferUntil string `json:"defer_until,omitempty"`
+	// Logs are filled by Show only.
+	Logs []Log `json:"logs,omitempty"`
+}
+
+type Log struct {
+	Message   string `json:"message"`
+	Timestamp string `json:"timestamp"`
+}
+
+type Comment struct {
+	Text      string `json:"text"`
+	CreatedAt string `json:"created_at"`
+}
+
+// LastLog returns the newest of the task's logs.
+func (t Task) LastLog() (Log, bool) {
+	var last Log
+	var lastAt time.Time
+	found := false
+	for _, l := range t.Logs {
+		at, err := time.Parse(time.RFC3339Nano, l.Timestamp)
+		if err != nil {
+			continue
+		}
+		if !found || !at.Before(lastAt) {
+			last, lastAt, found = l, at, true
+		}
+	}
+	return last, found
 }
 
 // Label returns the value of the task's first `key:value` label.
@@ -112,6 +142,12 @@ func (t TD) Deps(id string) ([]string, error) {
 	}
 	err := t.json(&out, "dep", id)
 	return out.Dependencies, err
+}
+
+func (t TD) Comments(id string) ([]Comment, error) {
+	var out []Comment
+	err := t.json(&out, "comments", id)
+	return out, err
 }
 
 func (t TD) AddLabel(id, label string) error {

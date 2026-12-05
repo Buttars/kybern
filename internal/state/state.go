@@ -243,6 +243,31 @@ func (s Store) Landed(repo, name string) bool {
 	return err == nil
 }
 
+func (s Store) returnedPath(repo, task string) string {
+	return s.path("returned", filepath.Base(repo), task+".json")
+}
+
+// Returned records that a task's rejection was handed back to its agent, so it
+// is handed back once.
+type Returned struct {
+	// Rejected is the timestamp of td's reject log.
+	Rejected string    `json:"rejected"`
+	At       time.Time `json:"at"`
+}
+
+func (s Store) MarkReturned(repo, task, rejected string) error {
+	return s.write(s.returnedPath(repo, task), Returned{Rejected: rejected, At: time.Now().UTC()})
+}
+
+func (s Store) LoadReturned(repo, task string) (*Returned, error) {
+	var r Returned
+	ok, err := s.read(s.returnedPath(repo, task), &r)
+	if !ok || err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // Repo is a repo ai-ws has created a workspace in.
 type Repo struct {
 	Root string `json:"root"` // default workspace root

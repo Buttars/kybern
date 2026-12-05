@@ -50,6 +50,8 @@ type Env struct {
 	Tasks []td.Task
 	// Deps maps a task ID to the IDs it depends on.
 	Deps map[string][]string
+	// Comments maps a task ID to its td comments.
+	Comments map[string][]td.Comment
 	// Hook, when set, runs after every real jj command.
 	Hook func(c run.Cmd)
 	// LateAgents leaves a new tab without an agent, as herdr reports it until
@@ -367,6 +369,12 @@ func (e *Env) td(args []string) (string, error) {
 		return "", fmt.Errorf("fake td: no task %s", args[1])
 	case "comment":
 		return "", nil
+	case "comments":
+		comments := e.Comments[args[1]]
+		if comments == nil {
+			comments = []td.Comment{}
+		}
+		out = comments
 	case "dep":
 		deps := e.Deps[args[1]]
 		if deps == nil {
