@@ -30,7 +30,6 @@ import (
 
 	"ai-ws/internal/config"
 	"ai-ws/internal/gh"
-	"ai-ws/internal/identity"
 	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
@@ -99,7 +98,7 @@ func main() {
 		if len(args) != 2 && (len(args) != 4 || args[2] != "--on") {
 			usage()
 		}
-		l := ws.Launch{Task: args[1], HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: agentCommand(r, repo, cfg, defaultAgent()), Focus: true}
+		l := ws.Launch{Task: args[1], HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: repo.AgentCommand(cfg, ws.DefaultAgent()), Focus: true}
 		if len(args) == 4 {
 			l.On = args[3]
 		}
@@ -125,7 +124,7 @@ func main() {
 		}
 	default:
 		need(1)
-		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), agentCommand(r, repo, cfg, defaultAgent()))
+		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), repo.AgentCommand(cfg, ws.DefaultAgent()))
 	}
 	if errors.Is(err, land.ErrNotLanded) {
 		os.Exit(1)
@@ -209,13 +208,6 @@ func followPR(repo *ws.Repo, lander *land.Lander, name string) error {
 	return nil
 }
 
-func defaultAgent() string {
-	if a := os.Getenv("HERDR_AGENT"); a != "" {
-		return a
-	}
-	return "claude"
-}
-
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "ai-ws:", err)
 	os.Exit(1)
@@ -238,24 +230,6 @@ func watch() {
 	} else if err != nil {
 		fail(err)
 	}
-}
-
-// agentCommand is what the new tab runs: the agent itself, or, when the
-// repo's account has an agent account, the agent under `ai-ws agent-exec` so
-// its gh calls go out as that account.
-func agentCommand(r run.Runner, repo *ws.Repo, cfg config.Config, agent string) string {
-	if len(cfg.AgentTokenFiles) == 0 {
-		return agent
-	}
-	login, err := identity.Resolver{R: r, Store: repo.Store}.Login(repo.JJ)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "ai-ws: starting the agent as you:", err)
-		return agent
-	}
-	if cfg.AgentTokenFiles[login] == "" {
-		return agent
-	}
-	return "ai-ws agent-exec " + login + " -- " + agent
 }
 
 // agentExec runs `LOGIN -- COMMAND...` with GH_TOKEN set to LOGIN's agent
