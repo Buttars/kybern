@@ -142,24 +142,18 @@ func (rv Reviewer) ShowDiff(dir string, t Target) error {
 		return fmt.Errorf("no bookmark %s in %s", t.Bookmark, dir)
 	}
 	base := "fork_point(heads(::" + b + "- & (bookmarks() | root())))"
-	diff := exec.Command("jj", "diff", "--ignore-working-copy", "--git", "--from", base, "--to", b)
-	diff.Dir = dir
-	diff.Stderr = os.Stderr
-	nav := exec.Command("diffnav")
-	nav.Stdout, nav.Stderr = os.Stdout, os.Stderr
-	pipe, err := diff.StdoutPipe()
+	diff, err := rv.R.Run(run.Cmd{Dir: dir, Name: "jj", Args: []string{"diff", "--ignore-working-copy", "--git", "--from", base, "--to", b}})
 	if err != nil {
 		return err
 	}
-	nav.Stdin = pipe
-	if err := diff.Start(); err != nil {
-		return err
+	// diffnav exits 0 on empty input, which would leave nothing on screen.
+	if strings.TrimSpace(diff) == "" {
+		return fmt.Errorf("bookmark %s has no changes (uncommitted work in its workspace does not show)", t.Bookmark)
 	}
-	if err := nav.Run(); err != nil {
-		_ = diff.Wait()
-		return err
-	}
-	return diff.Wait()
+	nav := exec.Command("diffnav")
+	nav.Stdin = strings.NewReader(diff)
+	nav.Stdout, nav.Stderr = os.Stdout, os.Stderr
+	return nav.Run()
 }
 
 // Approve approves in-review tasks of the current workspace's bookmark:

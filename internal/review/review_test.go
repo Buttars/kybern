@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"ai-ws/internal/td"
@@ -32,6 +33,47 @@ func TestTargetDir(t *testing.T) {
 		if (err != nil) != tt.wantErr || got != tt.want {
 			t.Errorf("repo:%q → %q, %v", tt.repo, got, err)
 		}
+	}
+}
+
+func TestShowDiffEmptyBookmark(t *testing.T) {
+	e := testrepo.New(t)
+	e.JJ("new", "master")
+	e.JJ("bookmark", "create", "empty", "-r", "@")
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "ran")
+	if err := os.WriteFile(filepath.Join(bin, "diffnav"), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	rv := Reviewer{R: e.Runner(), Store: e.Store, TD: td.TD{R: e.Runner(), Dir: e.Root}}
+
+	err := rv.ShowDiff(e.Root, Target{Bookmark: "empty"})
+	if err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("err = %v, want one naming the bookmark", err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("diffnav started on an empty diff")
+	}
+}
+
+func TestShowDiffNonEmptyBookmark(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	bin := t.TempDir()
+	got := filepath.Join(bin, "stdin")
+	if err := os.WriteFile(filepath.Join(bin, "diffnav"), []byte("#!/bin/sh\ncat > "+got+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	rv := Reviewer{R: e.Runner(), Store: e.Store, TD: td.TD{R: e.Runner(), Dir: e.Root}}
+
+	if err := rv.ShowDiff(e.Root, Target{Bookmark: "w1"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(got)
+	if err != nil || !strings.Contains(string(data), "w1.txt") {
+		t.Fatalf("diffnav stdin = %q, %v; want the bookmark's diff", data, err)
 	}
 }
 
