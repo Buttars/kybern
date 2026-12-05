@@ -189,6 +189,69 @@ func TestHerdrErrorBlocksNothing(t *testing.T) {
 	}
 }
 
+// stacked builds bookmark child on parent, both editing a.txt, with a live
+// agent on child's in-progress task td-2.
+func stacked(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
+	t.Helper()
+	e, d := pickupRepo(t)
+	e.Workspace("parent", "master", "a.txt", "parent\n")
+	e.Workspace("child", "parent", "a.txt", "child\n")
+	e.Tab("child", "idle")
+	e.Tasks = []td.Task{{ID: "td-2", Status: "in_progress", Labels: []string{"bookmark:child"}}}
+	return e, d
+}
+
+// rewrite amends bookmark name's commit in its workspace, which makes jj
+// rebase everything stacked on it.
+func rewrite(e *testrepo.Env, name, file, content string) {
+	e.Sh(e.WS(name), "jj", "edit", name)
+	e.Write(name, file, content)
+	e.Sh(e.WS(name), "jj", "util", "snapshot")
+}
+
+func TestBlocksDependentWhoseRebaseConflicts(t *testing.T) {
+	e, d := stacked(t)
+	rewrite(e, "parent", "a.txt", "parent again\n")
+	d.CheckAgents()
+	got := blocks(e)
+	if len(got) != 1 || !strings.Contains(got[0], "td-2") || !strings.Contains(got[0], "rebase conflict in ") || !strings.Contains(got[0], ": a.txt") {
+		t.Fatalf("blocks = %v", got)
+	}
+	if told := e.Called("herdr", "agent prompt"); len(told) != 1 || !strings.Contains(told[0], "a.txt") || !strings.Contains(told[0], "td unblock td-2") {
+		t.Fatalf("told = %v", told)
+	}
+	d.CheckAgents()
+	if len(blocks(e)) != 1 {
+		t.Fatalf("blocked again: %v", blocks(e))
+	}
+}
+
+func TestCleanRebaseLeavesDependent(t *testing.T) {
+	e, d := stacked(t)
+	rewrite(e, "parent", "p.txt", "more\n")
+	d.CheckAgents()
+	if got := blocks(e); len(got) != 0 {
+		t.Fatalf("blocks = %v", got)
+	}
+}
+
+func TestParentConflictNotBlamedOnDependent(t *testing.T) {
+	e, d := pickupRepo(t)
+	e.Workspace("base", "master", "a.txt", "base\n")
+	e.Workspace("parent", "base", "a.txt", "parent\n")
+	e.Workspace("child", "parent", "c.txt", "child\n")
+	e.Tab("child", "working")
+	e.Tasks = []td.Task{{ID: "td-2", Status: "in_progress", Labels: []string{"bookmark:child"}}}
+	rewrite(e, "base", "a.txt", "base again\n")
+	if got := e.Log("conflicts() & child"); len(got) != 1 {
+		t.Fatalf("child not conflicted by inheritance: %v", got)
+	}
+	d.CheckAgents()
+	if got := blocks(e); len(got) != 0 {
+		t.Fatalf("blocks = %v", got)
+	}
+}
+
 func TestRepoWithoutPickupIgnored(t *testing.T) {
 	e, d := pickupRepo(t)
 	e.JJ("config", "unset", "--repo", "ai-ws.pickup")

@@ -73,6 +73,25 @@ func (j JJ) BookmarkNames(revset string) ([]string, error) {
 	return lines(out), nil
 }
 
+// FirstConflict returns the change id of a commit in revset that brings in a
+// conflict, with no conflicted ancestor, and the files conflicted there.
+// change is "" when there is none; a conflict revset only inherits from an
+// ancestor outside it does not count. Such a commit's parents have no
+// conflict, so its diff holds every conflicted file.
+func (j JJ) FirstConflict(revset string) (change string, files []string, err error) {
+	out, err := j.out("log", "--no-graph", "--ignore-working-copy", "--limit", "1",
+		"-r", "roots(conflicts()) & ("+revset+")",
+		"-T", `change_id.short() ++ "\n" ++ self.diff().files().filter(|f| f.target().conflict()).map(|f| f.path().display()).join("\n") ++ "\n"`)
+	if err != nil {
+		return "", nil, err
+	}
+	l := lines(out)
+	if len(l) == 0 {
+		return "", nil, nil
+	}
+	return l[0], l[1:], nil
+}
+
 // WorkspaceRoot returns the root of workspace name, or of the current one when
 // name is empty.
 func (j JJ) WorkspaceRoot(name string) (string, error) {

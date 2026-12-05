@@ -18,6 +18,7 @@ import (
 	"ai-ws/internal/config"
 	"ai-ws/internal/gh"
 	"ai-ws/internal/herdr"
+	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
@@ -217,6 +218,11 @@ func (d *Daemon) CheckRepoAgents(root string) error {
 				return err
 			}
 			if agent != nil {
+				if name == repo.Name {
+					if err := checkConflict(repo, tasks, task, bookmark); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			reason = "agent gone: no agent in tab " + label
@@ -227,6 +233,30 @@ func (d *Daemon) CheckRepoAgents(root string) error {
 		repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
 	}
 	return nil
+}
+
+// checkConflict blocks task when its own commits on bookmark, or its agent's
+// working copy, are conflicted, as jj leaves them when it rebases them onto a
+// rewritten parent, and tells the agent which files to resolve. Commits under
+// another bookmark belong to that bookmark's task, not this one.
+func checkConflict(repo *ws.Repo, tasks td.TD, task td.Task, bookmark string) error {
+	own := jj.Bookmark(bookmark)
+	if info, err := os.Stat(repo.Dir(bookmark)); err == nil && info.IsDir() {
+		own += " | " + jj.WorkingCopy(bookmark)
+	}
+	revset := "(trunk()..(" + own + ")) ~ ::(bookmarks() ~ " + jj.Bookmark(bookmark) + ")"
+	change, files, err := repo.JJ.FirstConflict(revset)
+	if err != nil || change == "" {
+		return err
+	}
+	reason := "rebase conflict in " + change + ": " + strings.Join(files, ", ")
+	if err := tasks.Block(task.ID, reason); err != nil {
+		return fmt.Errorf("blocking %s: %w", task.ID, err)
+	}
+	repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
+	msg := fmt.Sprintf("Your base was rewritten and the rebase left commit %s conflicted in %s. %s is blocked until you resolve it: fix the conflicts in this workspace (jj new %s, edit the files, jj squash), then run `td unblock %s` and carry on.",
+		change, strings.Join(files, ", "), task.ID, change, task.ID)
+	return repo.Tell(bookmark, msg)
 }
 
 // launching reports whether an open task was updated within ws.AgentGrace, so
