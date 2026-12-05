@@ -5,6 +5,11 @@ const help = `ai-ws: one jj workspace per coding agent, landed through td review
 COMMANDS
   ai-ws NAME               add workspace ../<repo>-NAME with bookmark NAME and open a
                            herdr tab running the agent ($HERDR_AGENT, default claude)
+  ai-ws task ID [--on BOOKMARK]
+                           the same for td task ID: NAME is a slug of its title (at most
+                           30 characters, -2, -3 on collisions), the task gets
+                           bookmark:NAME, the agent runs with TD_TASK=ID and is told to
+                           work it; the work builds on BOOKMARK, or on trunk()
   ai-ws land NAME          rebase NAME onto trunk(), then open a PR and hand it to the
                            agent, or push it as trunk when the repo sets ai-ws.land=push
   ai-ws done NAME          remove the workspace and close its tab (refused while it has

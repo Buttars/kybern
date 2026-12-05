@@ -108,9 +108,9 @@ func (h Herdr) Notify(title, body, sound string) {
 	_, _ = h.out("notification", "show", title, "--body", body, "--sound", sound)
 }
 
-// OpenAgentTab opens a focused tab labelled label in dir, in the given herdr
-// workspace (or the focused one), and starts agent in it.
-func (h Herdr) OpenAgentTab(workspace, dir, label, agent string) error {
+// OpenAgentTab opens a tab labelled label in dir, in the given herdr workspace
+// (or the focused one), and starts agent in it with env (KEY=VALUE) set.
+func (h Herdr) OpenAgentTab(workspace, dir, label, agent string, env []string, focus bool) error {
 	if workspace == "" {
 		out, err := h.out("workspace", "list")
 		if err != nil {
@@ -132,7 +132,16 @@ func (h Herdr) OpenAgentTab(workspace, dir, label, agent string) error {
 			}
 		}
 	}
-	out, err := h.out("tab", "create", "--workspace", workspace, "--cwd", dir, "--label", label, "--focus")
+	args := []string{"tab", "create", "--workspace", workspace, "--cwd", dir, "--label", label}
+	for _, kv := range env {
+		args = append(args, "--env", kv)
+	}
+	if focus {
+		args = append(args, "--focus")
+	} else {
+		args = append(args, "--no-focus")
+	}
+	out, err := h.out(args...)
 	if err != nil {
 		return err
 	}

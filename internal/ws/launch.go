@@ -1,0 +1,167 @@
+package ws
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"ai-ws/internal/jj"
+	"ai-ws/internal/td"
+)
+
+// MaxName is the longest bookmark name a task launch derives from a title.
+const MaxName = 30
+
+// AgentWait is how long Launch waits for the new agent before queueing its
+// opening prompt for watchd instead.
+var AgentWait = 30 * time.Second
+
+// Slug turns a task title into a bookmark name of at most MaxName characters,
+// cut at a word boundary when one is in reach. It is "" when the title has no
+// letters or digits.
+func Slug(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, c := range strings.ToLower(title) {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(c)
+			dash = false
+		} else {
+			dash = true
+		}
+	}
+	return truncate(b.String(), MaxName)
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	if s[n] == '-' {
+		return strings.TrimRight(s[:n], "-")
+	}
+	s = s[:n]
+	if i := strings.LastIndexByte(s, '-'); i > 0 {
+		s = s[:i]
+	}
+	return s
+}
+
+// Unique returns base, or base with the smallest suffix -2, -3, … that taken
+// rejects, shortened so the result stays within MaxName.
+func Unique(base string, taken func(string) (bool, error)) (string, error) {
+	for n := 1; ; n++ {
+		name := base
+		if n > 1 {
+			suffix := "-" + strconv.Itoa(n)
+			name = truncate(base, MaxName-len(suffix)) + suffix
+		}
+		t, err := taken(name)
+		if err != nil || !t {
+			return name, err
+		}
+	}
+}
+
+// NewName picks the bookmark name for a task: a slug of its title (its ID when
+// the title has none) that no bookmark, local or remote, nor workspace
+// directory uses yet.
+func (r *Repo) NewName(id, title string) (string, error) {
+	base := Slug(title)
+	if base == "" {
+		base = Slug(id)
+	}
+	return Unique(base, func(name string) (bool, error) {
+		if r.exists(name) {
+			return true, nil
+		}
+		return r.JJ.BookmarkTaken(name)
+	})
+}
+
+// Launch describes an agent to start on a td task.
+type Launch struct {
+	Task string
+	// On is the bookmark to build on, for a task stacked on its parent's
+	// work. Empty means trunk().
+	On             string
+	HerdrWorkspace string
+	Agent          string
+	Focus          bool
+}
+
+// Launch opens a workspace for a td task and starts an agent there, scoped to
+// the task through TD_TASK, and tells it to work the task. It returns the
+// bookmark name.
+func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
+	task, err := tasks.Show(l.Task)
+	if err != nil {
+		return "", err
+	}
+	base := "trunk()"
+	if l.On != "" {
+		base = jj.Bookmark(l.On)
+		if ok, err := r.JJ.Has(base); err != nil || !ok {
+			return "", fmt.Errorf("no bookmark %s to build %s on", l.On, l.Task)
+		}
+	}
+	name, err := r.NewName(task.ID, task.Title)
+	if err != nil {
+		return "", err
+	}
+	dir := r.Dir(name)
+	if err := r.JJ.WorkspaceAdd(name, dir, base); err != nil {
+		return "", err
+	}
+	if err := r.JJ.BookmarkCreate(name, jj.WorkingCopy(name)); err != nil {
+		return "", err
+	}
+	// The label goes on before the agent exists, so nothing can pick the task
+	// up a second time meanwhile; without it the workspace would be orphaned.
+	if err := tasks.AddLabel(task.ID, "bookmark:"+name); err != nil {
+		if rmErr := r.Remove(name); rmErr != nil {
+			return "", fmt.Errorf("%w (and removing %s: %v)", err, name, rmErr)
+		}
+		_ = r.JJ.BookmarkDelete(name)
+		return "", err
+	}
+	if err := r.Store.SaveRepo(r.Root); err != nil {
+		return name, err
+	}
+	label := r.TabLabel(name)
+	if err := r.Herdr.OpenAgentTab(l.HerdrWorkspace, dir, label, l.Agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
+		return name, err
+	}
+	return name, r.prompt(name, "Work "+task.ID+".")
+}
+
+// prompt gives a freshly started agent its first prompt. Until herdr reports
+// the agent idle it can't take one, so after AgentWait the prompt is queued
+// for watchd.
+func (r *Repo) prompt(name, text string) error {
+	label := r.TabLabel(name)
+	deadline := time.Now().Add(AgentWait)
+	for {
+		tab, err := r.Herdr.TabID(label)
+		if err != nil {
+			return err
+		}
+		if tab != "" {
+			agent, err := r.Herdr.AgentInTab(tab)
+			if err != nil {
+				return err
+			}
+			if agent != nil && agent.Idle() {
+				return r.Herdr.Prompt(agent.PaneID, text)
+			}
+		}
+		if time.Now().After(deadline) {
+			return r.Tell(name, text)
+		}
+		time.Sleep(time.Second)
+	}
+}

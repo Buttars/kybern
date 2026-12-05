@@ -2,6 +2,9 @@
 //
 //	ai-ws NAME               add workspace ../<repo>-NAME with bookmark NAME and open a herdr tab
 //	                         running the agent there
+//	ai-ws task ID [--on BOOKMARK]
+//	                         open a workspace named after td task ID, label the task bookmark:NAME and
+//	                         start an agent on it (TD_TASK set), built on BOOKMARK or trunk()
 //	ai-ws done NAME          remove the workspace (refused while it has uncommitted changes) and close its tab
 //	ai-ws land NAME          rebase NAME onto trunk; open a PR and hand it to the agent, or push to trunk
 //	                         when ai-ws.land = push
@@ -32,12 +35,13 @@ import (
 	"ai-ws/internal/land"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
+	"ai-ws/internal/td"
 	"ai-ws/internal/watchd"
 	"ai-ws/internal/ws"
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | done NAME | land NAME | tell NAME MESSAGE | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] | done NAME | land NAME | tell NAME MESSAGE | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
 	os.Exit(2)
 }
 
@@ -91,6 +95,18 @@ func main() {
 	case "land":
 		need(2)
 		err = lander().Land(args[1])
+	case "task":
+		if len(args) != 2 && (len(args) != 4 || args[2] != "--on") {
+			usage()
+		}
+		l := ws.Launch{Task: args[1], HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: agentCommand(r, repo, cfg, defaultAgent()), Focus: true}
+		if len(args) == 4 {
+			l.On = args[3]
+		}
+		var name string
+		if name, err = repo.Launch(td.TD{R: r, Dir: repo.Root}, l); name != "" {
+			fmt.Println("ai-ws: launched", name)
+		}
 	case "tell":
 		need(3)
 		err = repo.Tell(args[1], args[2])
@@ -109,11 +125,7 @@ func main() {
 		}
 	default:
 		need(1)
-		agent := os.Getenv("HERDR_AGENT")
-		if agent == "" {
-			agent = "claude"
-		}
-		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), agentCommand(r, repo, cfg, agent))
+		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), agentCommand(r, repo, cfg, defaultAgent()))
 	}
 	if errors.Is(err, land.ErrNotLanded) {
 		os.Exit(1)
@@ -195,6 +207,13 @@ func followPR(repo *ws.Repo, lander *land.Lander, name string) error {
 		}
 	}
 	return nil
+}
+
+func defaultAgent() string {
+	if a := os.Getenv("HERDR_AGENT"); a != "" {
+		return a
+	}
+	return "claude"
 }
 
 func fail(err error) {

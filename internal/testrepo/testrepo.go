@@ -234,6 +234,10 @@ func (e *Env) herdr(args []string) (string, error) {
 			agents = append(agents, map[string]string{"tab_id": "t:" + label, "pane_id": "p:" + label, "agent": "claude", "agent_status": status})
 		}
 		return result(map[string]any{"agents": agents})
+	case "tab create":
+		label := args[slices.Index(args, "--label")+1]
+		e.Agents[label] = "idle"
+		return result(map[string]any{"root_pane": map[string]string{"pane_id": "p:" + label}})
 	case "tab close":
 		delete(e.Agents, strings.TrimPrefix(args[2], "t:"))
 	case "agent prompt":
@@ -336,6 +340,18 @@ func (e *Env) td(args []string) (string, error) {
 		if out == nil {
 			return `{"error":{"code":"not_found","message":"issue not found: ` + args[1] + `"}}`, fmt.Errorf("exit status 1")
 		}
+	case "update":
+		for i := range e.Tasks {
+			if e.Tasks[i].ID == args[1] {
+				for j, a := range args {
+					if a == "--add-label" {
+						e.Tasks[i].Labels = append(e.Tasks[i].Labels, args[j+1])
+					}
+				}
+				return "", nil
+			}
+		}
+		return "", fmt.Errorf("fake td: no task %s", args[1])
 	case "in-review":
 		tasks := []td.Task{}
 		for _, t := range e.Tasks {

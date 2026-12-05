@@ -118,7 +118,7 @@ func (r *Repo) CloseTab(name string) error {
 // Create adds workspace NAME with bookmark NAME and opens an agent tab there.
 func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 	dir := r.Dir(name)
-	if err := r.JJ.WorkspaceAdd(name, dir); err != nil {
+	if err := r.JJ.WorkspaceAdd(name, dir, ""); err != nil {
 		return err
 	}
 	if err := r.JJ.BookmarkCreate(name, jj.WorkingCopy(name)); err != nil {
@@ -127,7 +127,7 @@ func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return err
 	}
-	return r.Herdr.OpenAgentTab(herdrWorkspace, dir, r.TabLabel(name), agent)
+	return r.Herdr.OpenAgentTab(herdrWorkspace, dir, r.TabLabel(name), agent, nil, true)
 }
 
 // Tell queues text for the agent in NAME's tab and delivers it now if the

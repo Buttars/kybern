@@ -92,8 +92,28 @@ func (j JJ) WorkspaceNames() ([]string, error) {
 	return lines(out), nil
 }
 
-func (j JJ) WorkspaceAdd(name, dir string) error {
-	return j.show("workspace", "add", "--name", name, dir)
+// WorkspaceAdd adds workspace name in dir, its working copy on top of rev, or
+// of the current working copy's parents when rev is empty.
+func (j JJ) WorkspaceAdd(name, dir, rev string) error {
+	args := []string{"workspace", "add", "--name", name}
+	if rev != "" {
+		args = append(args, "-r", rev)
+	}
+	return j.show(append(args, dir)...)
+}
+
+// BookmarkTaken reports whether name is used by a local or a remote bookmark.
+func (j JJ) BookmarkTaken(name string) (bool, error) {
+	out, err := j.out("bookmark", "list", "--all-remotes", "--ignore-working-copy", "-T", `name ++ "\n"`)
+	if err != nil {
+		return false, err
+	}
+	for _, l := range lines(out) {
+		if l == name {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (j JJ) WorkspaceForget(name string) error {
