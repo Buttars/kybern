@@ -30,8 +30,6 @@ import (
 	"time"
 
 	"ai-ws/internal/config"
-	"ai-ws/internal/gh"
-	"ai-ws/internal/jj"
 	"ai-ws/internal/land"
 	"ai-ws/internal/monitor"
 	"ai-ws/internal/run"
@@ -121,7 +119,10 @@ func main() {
 		err = repo.Tell(args[1], args[2])
 	case "prune":
 		need(1)
-		err = prune(repo, lander(), cwd)
+		var here string
+		if here, err = repo.JJ.In(cwd).WorkspaceRoot(""); err == nil {
+			err = lander().Prune(here, true)
+		}
 	case "whoami":
 		need(1)
 		l := lander()
@@ -142,80 +143,6 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-}
-
-// prune removes every ai-ws workspace whose work is done: its bookmark reached
-// trunk or was deleted, or its PR merged (a squash merge never puts the
-// bookmark's commits in trunk). Open PRs it finds are followed from then on.
-func prune(repo *ws.Repo, lander *land.Lander, cwd string) error {
-	if err := repo.JJ.Fetch(); err != nil {
-		fmt.Fprintln(os.Stderr, "ai-ws: fetch failed, using local bookmarks:", err)
-	}
-	here, err := repo.JJ.In(cwd).WorkspaceRoot("")
-	if err != nil {
-		return err
-	}
-	names, err := repo.JJ.WorkspaceNames()
-	if err != nil {
-		return err
-	}
-	for _, name := range names {
-		dir := repo.Dir(name)
-		if name == "default" || dir == here {
-			continue
-		}
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-			continue // not made by ai-ws
-		}
-		b := jj.Bookmark(name)
-		exists, _ := repo.JJ.Has(b)
-		inTrunk := false
-		if exists {
-			inTrunk, _ = repo.JJ.Has(b + " & ::trunk()")
-		}
-		if exists && !inTrunk {
-			if err := followPR(repo, lander, name); err != nil {
-				fmt.Fprintf(os.Stderr, "ai-ws: %s: %v\n", name, err)
-			}
-			continue
-		}
-		if err := repo.Remove(name); err != nil {
-			fmt.Fprintf(os.Stderr, "ai-ws: kept %s: %v\n", name, err)
-			continue
-		}
-		fmt.Println("ai-ws: pruned", name)
-		lander.LandWaiting(name)
-	}
-	return nil
-}
-
-// followPR cleans up after NAME's merged PR, or starts following an open one.
-func followPR(repo *ws.Repo, lander *land.Lander, name string) error {
-	rec, err := repo.Store.LoadPR(repo.Root, name)
-	if err != nil {
-		return err
-	}
-	var pr *gh.PR
-	if rec != nil {
-		pr, err = lander.GH.View(rec.Number)
-	} else {
-		var head []string
-		if head, err = repo.JJ.Revs(jj.Bookmark(name)); err == nil && len(head) > 0 {
-			pr, err = lander.GH.PRForHead(name, head[0])
-		}
-	}
-	if err != nil || pr == nil {
-		return err
-	}
-	switch pr.State {
-	case "MERGED":
-		return lander.Merged(name)
-	case "OPEN":
-		if rec == nil {
-			return repo.Store.SavePR(state.PR{Repo: repo.Root, Name: name, Number: pr.Number, URL: pr.URL, Head: pr.HeadRefOid})
-		}
-	}
-	return nil
 }
 
 func fail(err error) {
