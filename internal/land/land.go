@@ -8,7 +8,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/gh"
 	"github.com/Buttars/kybern/internal/identity"
 	"github.com/Buttars/kybern/internal/jj"
@@ -28,15 +27,11 @@ type Lander struct {
 	Repo  *ws.Repo
 	GH    gh.GH // runs in Repo.Root as Login
 	Login string
-	// Agent, when set, is the separate account agents act as: PRs are opened
-	// as it, so the user can approve them.
-	Agent      *gh.GH
-	AgentLogin string
 }
 
 // New builds a Lander acting as login, or as the repo's own GitHub account
 // when login is empty.
-func New(r run.Runner, repo *ws.Repo, login string, cfg config.Config) (*Lander, error) {
+func New(r run.Runner, repo *ws.Repo, login string) (*Lander, error) {
 	x := identity.Resolver{R: r, Store: repo.Store}
 	if login == "" {
 		var err error
@@ -48,24 +43,7 @@ func New(r run.Runner, repo *ws.Repo, login string, cfg config.Config) (*Lander,
 	if err != nil {
 		return nil, err
 	}
-	l := &Lander{Repo: repo, GH: gh.GH{R: r, Dir: repo.Root, Token: token}, Login: login}
-	agentToken, file, err := cfg.AgentToken(login)
-	if err != nil {
-		return nil, err
-	}
-	if agentToken != "" {
-		agentLogin, err := x.AgentLogin(file, agentToken)
-		if err != nil {
-			return nil, err
-		}
-		// A token of your own account (a narrower PAT for agents) is not a
-		// separate account: ignoring its comments would ignore yours.
-		if agentLogin != login {
-			l.AgentLogin = agentLogin
-			l.Agent = &gh.GH{R: r, Dir: repo.Root, Token: agentToken}
-		}
-	}
-	return l, nil
+	return &Lander{Repo: repo, GH: gh.GH{R: r, Dir: repo.Root, Token: token}, Login: login}, nil
 }
 
 func (l *Lander) notify(name, body string) { l.Repo.Notify(name, body, "done") }
@@ -239,11 +217,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	}
 	pr, err := l.GH.PRForHead(name, head[0])
 	if err == nil && (pr == nil || pr.State != "OPEN") {
-		creator := l.GH
-		if l.Agent != nil {
-			creator = *l.Agent
-		}
-		pr, err = creator.Create(name, trunk)
+		pr, err = l.GH.Create(name, trunk)
 	}
 	if err != nil {
 		l.ask(name, "pushed, but opening the PR failed: "+err.Error()+"; run 'ai-ws land "+name+"' to retry")
@@ -259,7 +233,6 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	}
 	rec.Head = head[0]
 	rec.Login = l.Login
-	rec.AgentLogin = l.AgentLogin
 	if err := r.Store.SavePR(*rec); err != nil {
 		return err
 	}

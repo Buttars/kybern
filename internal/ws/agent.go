@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/Buttars/kybern/internal/config"
-	"github.com/Buttars/kybern/internal/identity"
 	"github.com/Buttars/kybern/internal/pickup"
 	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/td"
@@ -35,9 +34,8 @@ func HarnessName(command string) string {
 }
 
 // SessionCommand is the harness command started in the agent task t asks
-// for (pickup.Agent), before AgentCommand wraps it. A default agent without
-// settings for the harness leaves the command as it is; a named one is
-// refused, as pickup.Missing refuses it.
+// for (pickup.Agent). A default agent without settings for the harness leaves
+// the command as it is; a named one is refused, as pickup.Missing refuses it.
 func SessionCommand(cfg config.Config, harness string, t td.Task) (string, error) {
 	h := HarnessName(harness)
 	if missing := pickup.AgentMissing(t, cfg.Known(h)); missing != "" {
@@ -94,32 +92,4 @@ func NewOpencodeSession(r run.Runner, bin, agent, dir string) (string, error) {
 		return "", fmt.Errorf("creating an opencode session in agent %s: unexpected reply %q", agent, strings.TrimSpace(out))
 	}
 	return res.Data.ID, nil
-}
-
-// AgentCommand is what the new tab runs: the agent itself, or, when the
-// repo's account has an agent account, the agent under `ai-ws agent-exec` so
-// its gh calls go out as that account.
-func (r *Repo) AgentCommand(cfg config.Config, agent string) string {
-	if len(cfg.AgentTokenFiles) == 0 {
-		return agent
-	}
-	login, err := identity.Resolver{R: r.JJ.R, Store: r.Store}.Login(r.JJ)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "ai-ws: starting the agent as you:", err)
-		return agent
-	}
-	if cfg.AgentTokenFiles[login] == "" {
-		return agent
-	}
-	return "ai-ws agent-exec " + login + " -- " + agent
-}
-
-// TaskCommand is what a new tab for task t runs: SessionCommand under
-// AgentCommand.
-func (r *Repo) TaskCommand(cfg config.Config, harness string, t td.Task) (string, error) {
-	cmd, err := SessionCommand(cfg, harness, t)
-	if err != nil {
-		return "", err
-	}
-	return r.AgentCommand(cfg, cmd), nil
 }

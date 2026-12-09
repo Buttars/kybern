@@ -125,7 +125,7 @@ func (r *Repo) launchValidation(tasks td.TD, cfg config.Config, harness string, 
 	if err := r.allowEnv(dir); err != nil {
 		return name, err
 	}
-	agent := r.AgentCommand(cfg, agentSession(cfg, harness, ValidateAgent))
+	agent := agentSession(cfg, harness, ValidateAgent)
 	if err := r.Herdr.OpenAgentTab(r.where(""), dir, r.TabLabel(name), agent, []string{"TD_TASK=" + rec.Task}, false); err != nil {
 		return name, err
 	}

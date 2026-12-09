@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -43,13 +41,6 @@ func run(t *testing.T, arrange func(s *setup)) []doctor.Finding {
 }
 
 func TestChecks(t *testing.T) {
-	file := func(t *testing.T, content string) string {
-		p := filepath.Join(t.TempDir(), "token")
-		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
 	agents := map[string]map[string]config.Session{"build": {"claude": {}}, "plan": {"claude": {}}}
 	cases := []struct {
 		name    string
@@ -162,16 +153,6 @@ func TestChecks(t *testing.T) {
 		}, true},
 		{"agent has harness settings", doctor.KindHarnessSettings, "agent plan", func(t *testing.T, s *setup) {
 			s.cfg.Agents = map[string]map[string]config.Session{"plan": {"claude": {}}}
-		}, false},
-
-		{"unreadable token file", doctor.KindToken, "/nonexistent/token", func(t *testing.T, s *setup) {
-			s.cfg.AgentTokenFiles = map[string]string{"me": "/nonexistent/token"}
-		}, true},
-		{"empty token file", doctor.KindToken, "", func(t *testing.T, s *setup) {
-			s.cfg.AgentTokenFiles = map[string]string{"me": file(t, "\n")}
-		}, true},
-		{"token file", doctor.KindToken, "", func(t *testing.T, s *setup) {
-			s.cfg.AgentTokenFiles = map[string]string{"me": file(t, "ghp_x\n")}
 		}, false},
 
 		{"invalid max-agents", doctor.KindMaxAgents, "ai-ws.max-agents", func(t *testing.T, s *setup) {

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/gh"
 	"github.com/Buttars/kybern/internal/land"
 	"github.com/Buttars/kybern/internal/run"
@@ -291,56 +290,6 @@ func TestStaleStackedKeepsUnsnapshottedFiles(t *testing.T) {
 	}
 	if got := e.Called("herdr", "uncommitted"); len(got) == 0 {
 		t.Fatal("nobody told about the uncommitted changes")
-	}
-}
-
-func TestAgentAccountOpensThePR(t *testing.T) {
-	e := testrepo.New(t)
-	e.Workspace("w1", "master", "w1.txt", "one\n")
-	e.Tab("w1", "idle")
-	file := t.TempDir() + "/agent-token"
-	if err := os.WriteFile(file, []byte("agent-tok\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg := config.Config{AgentTokenFiles: map[string]string{"me": file}}
-	l, err := land.New(e.Runner(), e.Repo(), "", cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := l.Land("w1"); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range e.Calls {
-		if c.Name != "gh" || c.Args[0] != "pr" {
-			continue
-		}
-		want := "GH_TOKEN=tok-me"
-		if c.Args[1] == "create" {
-			want = "GH_TOKEN=agent-tok"
-		}
-		if !slices.Contains(c.Env, want) {
-			t.Fatalf("%s: env %v, want %s", c, c.Env, want)
-		}
-	}
-	rec, _ := e.Store.LoadPR(e.Root, "w1")
-	if rec == nil || rec.Login != "me" || rec.AgentLogin != "agentbot" {
-		t.Fatalf("PR record = %+v", rec)
-	}
-}
-
-func TestOwnAccountTokenIsNotAnAgentAccount(t *testing.T) {
-	e := testrepo.New(t)
-	e.AgentAccount = "me"
-	file := t.TempDir() + "/my-pat"
-	if err := os.WriteFile(file, []byte("my-scoped-pat\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	l, err := land.New(e.Runner(), e.Repo(), "", config.Config{AgentTokenFiles: map[string]string{"me": file}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if l.Agent != nil || l.AgentLogin != "" {
-		t.Fatalf("own PAT treated as an agent account (%q): your comments would be ignored", l.AgentLogin)
 	}
 }
 

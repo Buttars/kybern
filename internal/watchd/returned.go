@@ -259,7 +259,7 @@ func (r *returner) relaunch(w relaunch) (bool, error) {
 		r.cfg = &cfg
 	}
 	bookmark := w.task.Label("bookmark")
-	agent, err := r.repo.TaskCommand(*r.cfg, ws.DefaultAgent(), w.task)
+	agent, err := ws.SessionCommand(*r.cfg, ws.DefaultAgent(), w.task)
 	if err != nil {
 		r.repo.Notify(bookmark, w.task.ID+" rejected, but "+err.Error()+"; no agent started", "request")
 		return false, w.mark()

@@ -118,22 +118,3 @@ func (x Resolver) Token(login string) (string, error) {
 	}
 	return token, nil
 }
-
-// AgentLogin returns the account an agent token belongs to, cached per token
-// file.
-func (x Resolver) AgentLogin(file, token string) (string, error) {
-	key := "agent-token:" + file
-	if l := x.Store.CachedLogin(key); l != "" {
-		return l, nil
-	}
-	out, err := x.R.Run(run.Cmd{
-		Name: "gh",
-		Args: []string{"api", "user", "-q", ".login"},
-		Env:  []string{"GH_TOKEN=" + token, "GITHUB_TOKEN="},
-	})
-	login := strings.TrimSpace(out)
-	if err != nil || login == "" {
-		return "", fmt.Errorf("finding the account of agent token %s: %v", file, err)
-	}
-	return login, x.Store.CacheLogin(key, login)
-}
