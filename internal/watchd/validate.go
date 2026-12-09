@@ -1,0 +1,151 @@
+package watchd
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/ws"
+)
+
+// reviewKey tells one review of a task from the next: the timestamp of its
+// newest rejection, "" before the first. Every review after the first follows
+// a rejection, and `td review --reason` logs no fixed submit message to key on.
+func reviewKey(t td.Task) string {
+	key := ""
+	var at time.Time
+	for _, l := range t.Logs {
+		ts, err := time.Parse(time.RFC3339Nano, l.Timestamp)
+		if err == nil && isRejection(l.Message) && ts.After(at) {
+			key, at = l.Timestamp, ts
+		}
+	}
+	return key
+}
+
+// Validate moves root's validate-labelled tasks through Validating: it clears
+// validations that are over, restarts those whose session is gone, and starts
+// a validate session on each such task that enters review, as slots allow.
+func (d *Daemon) Validate(root string) error {
+	repo, err := ws.Open(d.R, d.Store, root)
+	if err != nil {
+		return err
+	}
+	tasks := td.TD{R: d.R, Dir: repo.Root}
+	open, err := tasks.Open()
+	if err != nil {
+		return err
+	}
+	recs, err := d.Store.Validations(repo.Root)
+	if err != nil {
+		return err
+	}
+	var failed []error
+	for _, rec := range recs {
+		if rec.Cleared {
+			continue
+		}
+		if err := d.followValidation(repo, tasks, open, rec); err != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", rec.Task, err))
+		}
+	}
+	if len(failed) > 0 {
+		return errors.Join(failed...)
+	}
+	if open, err = tasks.Open(); err != nil {
+		return err
+	}
+	slots := maxAgents(repo) - Running(open)
+	var cfg *config.Config
+	for _, t := range open {
+		if slots <= 0 {
+			break
+		}
+		if t.Status != "in_review" || !slices.Contains(t.Labels, ws.ValidateLabel) || slices.Contains(t.Labels, ws.Validating) ||
+			t.Label("bookmark") == "" || t.Label("repo") != "" && t.Label("repo") != repo.Name {
+			continue
+		}
+		full, err := tasks.Show(t.ID)
+		if err != nil {
+			return err
+		}
+		key := reviewKey(full)
+		rec, err := d.Store.LoadValidation(repo.Root, t.ID)
+		if err != nil {
+			return err
+		}
+		if rec != nil && rec.Rejected == key && rec.Verdict != "" {
+			continue
+		}
+		if cfg == nil {
+			c, err := config.Load()
+			if err != nil {
+				return err
+			}
+			cfg = &c
+		}
+		name, err := repo.LaunchValidate(tasks, *cfg, ws.DefaultAgent(), full, key)
+		if err != nil && name == "" {
+			failed = append(failed, fmt.Errorf("validating %s: %w", t.ID, err))
+			continue
+		}
+		slots--
+		if err != nil {
+			repo.Notify(name, "starting validation of "+t.ID+" failed: "+err.Error(), "request")
+			return errors.Join(append(failed, fmt.Errorf("validating %s: %w", t.ID, err))...)
+		}
+		repo.Notify(t.Label("bookmark"), "validating "+t.ID+" in "+name, "done")
+	}
+	return errors.Join(failed...)
+}
+
+// followValidation clears a validation once its verdict is in and its session
+// has finished its turn, or once its task has left Validating without one. A
+// session gone before its verdict is cleared and forgotten, so the task is
+// validated afresh.
+func (d *Daemon) followValidation(repo *ws.Repo, tasks td.TD, open []td.Task, rec state.Validation) error {
+	i := slices.IndexFunc(open, func(t td.Task) bool { return t.ID == rec.Task })
+	tab, err := repo.Herdr.TabID(repo.TabLabel(rec.Name))
+	if err != nil {
+		return err
+	}
+	var idle, alive bool
+	if tab != "" {
+		agent, err := repo.Herdr.AgentInTab(tab)
+		if err != nil {
+			return err
+		}
+		alive = agent != nil
+		idle = agent == nil || agent.Idle()
+	}
+	if rec.Verdict != "" {
+		if !idle {
+			return nil
+		}
+		return repo.ClearValidation(rec)
+	}
+	if i < 0 || !ws.IsValidating(open[i]) {
+		if i >= 0 && slices.Contains(open[i].Labels, ws.Validating) {
+			if err := tasks.RemoveLabel(rec.Task, ws.Validating); err != nil {
+				return err
+			}
+		}
+		repo.Notify(rec.Name, "validation of "+rec.Task+" stopped: the task left review", "done")
+		return repo.ClearValidation(rec)
+	}
+	if alive || tab != "" && time.Since(rec.Since) < ws.AgentGrace {
+		return nil
+	}
+	repo.Notify(open[i].Label("bookmark"), "validate session for "+rec.Task+" is gone without a verdict; starting a new one", "request")
+	if err := repo.ClearValidation(rec); err != nil {
+		return err
+	}
+	if err := tasks.RemoveLabel(rec.Task, ws.Validating); err != nil {
+		return err
+	}
+	return d.Store.DeleteValidation(repo.Root, rec.Task)
+}

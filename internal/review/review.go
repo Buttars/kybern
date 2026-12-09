@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -114,7 +115,11 @@ func pick(tasks []td.Task, kind string) (Target, error) {
 	groups := map[Target][]string{}
 	for _, task := range tasks {
 		if t := targetOf(task); t.Bookmark != "" {
-			groups[t] = append(groups[t], task.ID+" "+task.Title)
+			title := task.ID + " " + task.Title
+			if ws.IsValidating(task) {
+				title += " [validating]"
+			}
+			groups[t] = append(groups[t], title)
 		}
 	}
 	if len(groups) == 0 {
@@ -203,6 +208,9 @@ func (rv Reviewer) Approve(cwd string, all bool, flags []string) error {
 	for _, l := range lines {
 		args = append(args, strings.SplitN(l, "\t", 2)[0])
 	}
+	for _, w := range validatingWarnings(tasks, args[1:]) {
+		fmt.Fprintln(os.Stderr, w)
+	}
 	cmd := exec.Command("td", append(args, flags...)...)
 	cmd.Dir = rv.TD.Dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -279,6 +287,18 @@ func fzf(lines []string, args ...string) ([]string, error) {
 		}
 	}
 	return picked, nil
+}
+
+// validatingWarnings warns about each of ids still validating. Approving one
+// is allowed: the user may judge the work without waiting for the verdict.
+func validatingWarnings(tasks []td.Task, ids []string) []string {
+	var out []string
+	for _, task := range tasks {
+		if ws.IsValidating(task) && slices.Contains(ids, task.ID) {
+			out = append(out, "td-review: warning: "+task.ID+" is still validating; approving it anyway")
+		}
+	}
+	return out
 }
 
 // approvable lists "ID\tTitle" for the in-review tasks of bookmark in repo,

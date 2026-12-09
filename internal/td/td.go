@@ -163,6 +163,12 @@ func (t TD) Comment(id, text string) error {
 	return t.do("comment", id, text)
 }
 
+// Reject returns an in-review task to open, logging reason as td's
+// "Rejected: reason".
+func (t TD) Reject(id, reason string) error {
+	return t.do("reject", id, "--reason", reason)
+}
+
 func (t TD) do(args ...string) error {
 	_, err := t.R.Run(run.Cmd{Dir: t.Dir, Name: "td", Args: args})
 	return err

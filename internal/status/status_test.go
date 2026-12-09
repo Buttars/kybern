@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/status"
 	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/testrepo"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 func task(id, st, bookmark string, extra ...string) td.Task {
@@ -129,5 +131,26 @@ func TestStatusOffline(t *testing.T) {
 	}
 	if len(r.Flags) != 0 {
 		t.Fatalf("flags = %q, want none guessed from unknown columns", r.Flags)
+	}
+}
+
+func TestStatusShowsValidating(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("fix", "master", "f.txt", "f\n")
+	e.Workspace("fix-validate", "fix", "v.txt", "v\n")
+	if err := e.Store.SaveValidation(state.Validation{Repo: e.Root, Task: "td-1", Name: "fix-validate"}); err != nil {
+		t.Fatal(err)
+	}
+	e.Tasks = []td.Task{task("td-1", "in_review", "fix", ws.ValidateLabel, ws.Validating)}
+	rows := collect(t, e)
+	if _, ok := rows["fix-validate"]; ok {
+		t.Error("validate workspace has a row of its own")
+	}
+	var out bytes.Buffer
+	if err := status.Print(&out, []status.Row{rows["fix"]}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "td-1 validating") {
+		t.Errorf("status = %q", out.String())
 	}
 }

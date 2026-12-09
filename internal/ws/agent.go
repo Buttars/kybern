@@ -41,9 +41,15 @@ func SessionCommand(cfg config.Config, harness string, t td.Task) (string, error
 		return "", fmt.Errorf("%s needs %s for %s", t.ID, missing, h)
 	}
 	name, _ := pickup.Agent(t)
-	s, ok := cfg.Agents[name][h]
+	return agentSession(cfg, harness, name), nil
+}
+
+// agentSession is harness started in agent name, or harness as it is when
+// name has no settings for it.
+func agentSession(cfg config.Config, harness, name string) string {
+	s, ok := cfg.Agents[name][HarnessName(harness)]
 	if !ok {
-		return harness, nil
+		return harness
 	}
 	cmd := harness
 	for _, a := range s.Args {
@@ -52,7 +58,7 @@ func SessionCommand(cfg config.Config, harness string, t td.Task) (string, error
 	if s.Agent != "" {
 		cmd = "ai-ws session-exec " + quote(s.Agent) + " -- " + cmd
 	}
-	return cmd, nil
+	return cmd
 }
 
 // quote makes s one word for the pane's shell, whatever shell that is: plain

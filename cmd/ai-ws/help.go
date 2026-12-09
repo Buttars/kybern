@@ -25,6 +25,8 @@ COMMANDS
                            while a bookmark below it is not on trunk yet
   ai-ws done NAME          remove the workspace and close its tab (refused while it has
                            uncommitted changes)
+  ai-ws validate pass|fail ID VERDICT
+                           a validate session's verdict on task ID (see VALIDATION)
   ai-ws tell NAME MESSAGE  prompt the agent in NAME's tab once it is idle
   ai-ws reply PR MESSAGE   comment on PR as the caller, ending with the marker that tells
                            watchd an agent wrote it
@@ -63,6 +65,17 @@ HOW IT FITS TOGETHER
   its agent, and blocks a task whose agent is gone ("agent gone") or whose stacked
   bookmark a rebase left conflicted (naming the files). ai-ws task ID restarts it.
 
+VALIDATION (validate label)
+  A task labelled validate is validated when it enters review: watchd labels it
+  validating (still in_review in td) and starts a session in the validate agent in
+  workspace ../<repo>-NAME-validate, stacked on the task's bookmark. The session ends
+  it with ai-ws validate: pass comments "Validated: VERDICT" on the task, fail rejects
+  it with VERDICT as the reason, which returns it to its build session. Either way the
+  validating label comes off, and the workspace, tab and bookmark go once the session
+  is idle. A session gone without a verdict is replaced; each review is validated
+  once. Validate sessions count against ai-ws.max-agents. td-review approve warns
+  before approving a validating task, but approves it.
+
 UNATTENDED PICKUP (ai-ws pickup on)
   watchd starts agents with ai-ws task on tasks that can be picked up: open, specified
   (a description and acceptance criteria), without the hold or needs-info label, not
@@ -84,7 +97,8 @@ AGENTS (agent:NAME label)
   opencode session is created in the agent and then opened (ai-ws session-exec), since
   opencode has no flag for it. A default agent with no settings for the harness starts
   the harness as it is; a named one that is missing is refused, as is more than one
-  agent: label. ai-ws NAME, which has no task, starts the harness as it is.
+  agent: label. ai-ws NAME, which has no task, starts the harness as it is. Validate
+  sessions start in validate, or the harness as it is without settings for it.
 
 SETUP, ON EACH MACHINE
   1. Switch to a configuration that includes the ai capability, then open a new shell
@@ -103,8 +117,8 @@ PER-REPO SETTINGS (jj config set --repo KEY VALUE)
                            herdr workspace labelled LABEL, creating it when missing
                            (default: the workspace ai-ws runs in, else the focused one)
   ai-ws.max-agents = N     most agents watchd keeps working on the repo's tasks
-                           (default 2); agents waiting on a blocked or in-review task
-                           stay open but don't count
+                           (default 2), validate sessions included; agents waiting on a
+                           blocked or in-review task stay open but don't count
   ai-ws.github-login = L   handle the repo as GitHub account L. Otherwise the account
                            comes from jj's user.email when it is a GitHub noreply address
                            (ID+LOGIN@users.noreply.github.com), else from the account the

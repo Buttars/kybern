@@ -9,6 +9,7 @@ import (
 
 	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/testrepo"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 func TestTargetDir(t *testing.T) {
@@ -151,5 +152,17 @@ func TestApprovable(t *testing.T) {
 	want := []string{"td-a\tA\tw1", "td-b\tB\tw2", "td-c\tC\tw1"}
 	if got := approvable(tasks, "", "proj"); !slices.Equal(got, want) {
 		t.Errorf("outside a workspace: %q, want %q", got, want)
+	}
+}
+
+func TestValidatingWarnings(t *testing.T) {
+	tasks := []td.Task{
+		{ID: "td-1", Status: "in_review", Labels: []string{"bookmark:a", ws.ValidateLabel, ws.Validating}},
+		{ID: "td-2", Status: "in_review", Labels: []string{"bookmark:a", ws.ValidateLabel}},
+		{ID: "td-3", Status: "in_review", Labels: []string{"bookmark:b", ws.Validating}},
+	}
+	got := validatingWarnings(tasks, []string{"td-1", "td-2"})
+	if len(got) != 1 || !strings.Contains(got[0], "td-1 is still validating") {
+		t.Fatalf("warnings = %q", got)
 	}
 }

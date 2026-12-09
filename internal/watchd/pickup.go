@@ -32,16 +32,21 @@ func maxAgents(repo *ws.Repo) int {
 	return n
 }
 
-// Running counts the bookmarks with an agent on them: those of open or
-// in-progress tasks. An open task with a bookmark has an agent that has not
-// started it yet. Blocked and in-review tasks leave their slot free. The limit
-// is per td database, so a task whose repo: label puts its bookmark in another
-// repo still counts here.
+// Running counts the sessions taking a slot: one per bookmark of open or
+// in-progress tasks, and one per validating task. An open task with a
+// bookmark has an agent that has not started it yet. Blocked and other
+// in-review tasks leave their slot free. The limit is per td database, so a
+// task whose repo: label puts its bookmark in another repo still counts here.
 func Running(tasks []td.Task) int {
 	seen := map[string]bool{}
 	for _, t := range tasks {
-		if b := t.Label("bookmark"); b != "" && (t.Status == "open" || t.Status == "in_progress") {
+		b := t.Label("bookmark")
+		switch {
+		case b == "":
+		case t.Status == "open" || t.Status == "in_progress":
 			seen[b] = true
+		case ws.IsValidating(t):
+			seen["validate "+t.ID] = true
 		}
 	}
 	return len(seen)

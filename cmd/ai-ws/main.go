@@ -29,7 +29,7 @@ import (
 
 func usage() {
 	logx.Printf("error: usage: %q", os.Args[1:])
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | validate pass|fail ID VERDICT | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
 	monitor.Hold("ai-ws")
 	os.Exit(2)
 }
@@ -126,6 +126,12 @@ func main() {
 		if name, err = repo.Launch(td.TD{R: r, Dir: repo.Root}, l); name != "" {
 			fmt.Println("ai-ws: launched", name)
 		}
+	case "validate":
+		need(4)
+		if args[1] != "pass" && args[1] != "fail" {
+			usage()
+		}
+		err = repo.Verdict(td.TD{R: r, Dir: repo.Root}, args[2], args[1] == "pass", args[3])
 	case "tell":
 		need(3)
 		err = repo.Tell(args[1], args[2])

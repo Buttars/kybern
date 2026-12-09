@@ -62,10 +62,22 @@ func Collect(repo *ws.Repo, tasks td.TD) ([]Row, error) {
 	agents := readAgents(repo)
 	github := newGitHub(repo)
 
+	validations, err := repo.Store.Validations(repo.Root)
+	if err != nil {
+		return nil, err
+	}
+	// A validate workspace belongs to its task's row, which shows validating.
+	validating := map[string]bool{}
+	for _, v := range validations {
+		if !v.Cleared {
+			validating[v.Name] = true
+		}
+	}
+
 	var rows []Row
 	seen := map[string]bool{}
 	for _, name := range names {
-		if name == "default" {
+		if name == "default" || validating[name] {
 			continue
 		}
 		if info, err := os.Stat(repo.Dir(name)); err != nil || !info.IsDir() {
@@ -178,6 +190,9 @@ func Print(w io.Writer, rows []Row) error {
 		tasks := make([]string, len(r.Tasks))
 		for i, t := range r.Tasks {
 			tasks[i] = t.ID + " " + t.Status
+			if ws.IsValidating(t) {
+				tasks[i] = t.ID + " " + ws.Validating
+			}
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Bookmark, orDash(strings.Join(tasks, ", ")), r.Agent, r.PR, r.CI, orDash(strings.Join(r.Flags, "; ")))
 	}

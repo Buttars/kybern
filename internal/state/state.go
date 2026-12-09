@@ -470,3 +470,59 @@ func (s Store) Finishings() ([]Finishing, error) {
 	}
 	return out, nil
 }
+
+// Validation is a validate session on one review of a task. It stays once a
+// verdict is in, so that review is not validated twice; a rejection starts a
+// new review, which Rejected then no longer matches.
+type Validation struct {
+	Repo string `json:"repo"`
+	Task string `json:"task"`
+	// Name is the validate session's workspace and bookmark.
+	Name string `json:"name"`
+	// Rejected is the timestamp of the task's newest rejection before this
+	// review, "" when it has none.
+	Rejected string `json:"rejected"`
+	// Verdict is "pass" or "fail" once given.
+	Verdict string    `json:"verdict,omitempty"`
+	Since   time.Time `json:"since"`
+	// Cleared is set once the session's workspace and bookmark are gone.
+	Cleared bool `json:"cleared,omitempty"`
+}
+
+func (s Store) validationPath(repo, task string) string {
+	return s.path("validations", filepath.Base(repo), task+".json")
+}
+
+func (s Store) SaveValidation(v Validation) error {
+	return s.write(s.validationPath(v.Repo, v.Task), v)
+}
+
+func (s Store) LoadValidation(repo, task string) (*Validation, error) {
+	var v Validation
+	ok, err := s.read(s.validationPath(repo, task), &v)
+	if !ok || err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+func (s Store) DeleteValidation(repo, task string) error {
+	return ignoreMissing(os.Remove(s.validationPath(repo, task)))
+}
+
+// Validations lists repo's validations.
+func (s Store) Validations(repo string) ([]Validation, error) {
+	files, err := s.list(s.path("validations", filepath.Base(repo)))
+	if err != nil {
+		return nil, err
+	}
+	var out []Validation
+	for _, f := range files {
+		var v Validation
+		if _, err := s.read(f, &v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}

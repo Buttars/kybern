@@ -417,7 +417,20 @@ func (e *Env) td(args []string) (string, error) {
 		}
 		return "", fmt.Errorf("fake td: no task %s", args[1])
 	case "comment":
+		if e.Comments == nil {
+			e.Comments = map[string][]td.Comment{}
+		}
+		e.Comments[args[1]] = append(e.Comments[args[1]], td.Comment{Text: args[2], CreatedAt: time.Now().Format(time.RFC3339Nano)})
 		return "", nil
+	case "reject":
+		for i := range e.Tasks {
+			if e.Tasks[i].ID == args[1] {
+				e.Tasks[i].Status = "open"
+				e.Tasks[i].Logs = append(e.Tasks[i].Logs, td.Log{Message: "Rejected: " + args[slices.Index(args, "--reason")+1], Timestamp: time.Now().Format(time.RFC3339Nano)})
+				return "", nil
+			}
+		}
+		return "", fmt.Errorf("fake td: no task %s", args[1])
 	case "comments":
 		comments := e.Comments[args[1]]
 		if comments == nil {

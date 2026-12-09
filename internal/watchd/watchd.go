@@ -1,8 +1,8 @@
 // Package watchd is the one long-running ai-ws process: it delivers queued
 // messages to agents once they are idle, and follows every open PR until it
 // merges, relaying review comments and failing checks to the agent. It blocks
-// in-progress tasks whose agent is gone and returns rejected tasks to their
-// agent; in repos that opt into pickup it also starts agents on tasks that
+// in-progress tasks whose agent is gone, returns rejected tasks to their
+// agent and runs validate sessions; in repos that opt into pickup it also starts agents on tasks that
 // can be picked up.
 package watchd
 
@@ -240,7 +240,8 @@ func (d *Daemon) PollPR(rec state.PR) error {
 }
 
 // CheckAgents blocks in-progress tasks whose agent is gone, returns rejected
-// tasks to their agent, then starts agents in the slots that frees, in every
+// tasks to their agent, validates tasks labelled for it, then starts agents
+// in the slots left, in every
 // registered repo (pickup only where the repo has opted in).
 func (d *Daemon) CheckAgents() {
 	roots, err := d.Store.Repos()
@@ -263,6 +264,9 @@ func (d *Daemon) CheckAgents() {
 		}
 		if err := d.ReturnRejected(root); err != nil {
 			fmt.Fprintf(os.Stderr, "watchd: returning rejected tasks in %s: %v\n", root, err)
+		}
+		if err := d.Validate(root); err != nil {
+			fmt.Fprintf(os.Stderr, "watchd: validating tasks in %s: %v\n", root, err)
 		}
 		if err := d.PickupRepo(root); err != nil {
 			fmt.Fprintf(os.Stderr, "watchd: picking up tasks in %s: %v\n", root, err)
