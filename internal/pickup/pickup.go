@@ -30,21 +30,30 @@ func Agent(t td.Task) (name string, labels []string) {
 	case len(labels) > 0:
 		return labels[0], labels
 	case t.Type == "epic":
-		return "plan", nil
+		return Plan, nil
 	}
 	return "build", nil
 }
 
+// Plan is the agent of a plan task: its plan is a Plan: comment on it that
+// the user approves, and build tasks depending on it wait for that approval.
+const Plan = "plan"
+
+func IsPlan(t td.Task) bool {
+	name, _ := Agent(t)
+	return name == Plan
+}
+
 // Missing names what a task needs before it is specified: a description,
-// acceptance criteria, and, when it names an agent, a single one of known.
-// An unnamed default agent need not be known: without settings for it the
-// harness starts in its own default.
+// acceptance criteria unless it is a plan task (ADR-0002), and, when it names
+// an agent, a single one of known. An unnamed default agent need not be
+// known: without settings for it the harness starts in its own default.
 func Missing(t td.Task, known []string) []string {
 	var m []string
 	if strings.TrimSpace(t.Description) == "" {
 		m = append(m, "description")
 	}
-	if strings.TrimSpace(t.Acceptance) == "" {
+	if strings.TrimSpace(t.Acceptance) == "" && !IsPlan(t) {
 		m = append(m, "acceptance criteria")
 	}
 	if a := AgentMissing(t, known); a != "" {

@@ -13,6 +13,8 @@ import (
 
 var now = time.Date(2026, 12, 5, 12, 0, 0, 0, time.Local)
 
+var agents = []string{"build", "plan"}
+
 func task(id string) td.Task {
 	return td.Task{
 		ID: id, Type: "task", Status: "open", Priority: "P2",
@@ -47,6 +49,12 @@ func TestEligibleConditions(t *testing.T) {
 		{"no description", func(t *td.Task) { t.Description = "" }, nil, false},
 		{"blank description", func(t *td.Task) { t.Description = " \n\t" }, nil, false},
 		{"no acceptance", func(t *td.Task) { t.Acceptance = "" }, nil, false},
+		{"plan task without acceptance", func(t *td.Task) {
+			t.Acceptance, t.Labels = "", []string{"agent:plan"}
+		}, nil, true},
+		{"plan task without description", func(t *td.Task) {
+			t.Description, t.Labels = "", []string{"agent:plan"}
+		}, nil, false},
 		{"held", func(t *td.Task) { t.Labels = []string{"x", Hold} }, nil, false},
 		{"needs info", func(t *td.Task) { t.Labels = []string{NeedsInfo} }, nil, false},
 		{"deferred to tomorrow", func(t *td.Task) { t.DeferUntil = "2026-12-06" }, nil, false},
@@ -75,7 +83,7 @@ func TestEligibleConditions(t *testing.T) {
 					tasks = append(tasks, td.Task{ID: id, Status: status})
 				}
 			}
-			got := slices.Contains(ids(Eligible(tasks, deps, nil, now)), "x")
+			got := slices.Contains(ids(Eligible(tasks, deps, agents, now)), "x")
 			if got != tt.want {
 				t.Errorf("eligible = %v, want %v", got, tt.want)
 			}
@@ -131,13 +139,14 @@ func TestNeedsInfoActions(t *testing.T) {
 	}
 	tasks := []td.Task{
 		bare, noAC, task("fine"),
+		skipped("plan", func(t *td.Task) { t.Labels = []string{"agent:plan"} }),
 		skipped("epic", func(t *td.Task) { t.Type = "epic" }),
 		skipped("held", func(t *td.Task) { t.Labels = []string{Hold} }),
 		skipped("worked", func(t *td.Task) { t.Labels = []string{"bookmark:b"} }),
 		skipped("closed", func(t *td.Task) { t.Status = "closed" }),
 	}
 
-	got := NeedsInfoActions(tasks, nil)
+	got := NeedsInfoActions(tasks, agents)
 	if len(got) != 2 || got[0].ID != "bare" || got[1].ID != "no-ac" || !got[0].Add || !got[1].Add {
 		t.Fatalf("actions = %+v, want add on bare and no-ac", got)
 	}
@@ -150,12 +159,12 @@ func TestNeedsInfoActions(t *testing.T) {
 	for i := range tasks[:2] {
 		tasks[i].Labels = append(tasks[i].Labels, NeedsInfo)
 	}
-	if got := NeedsInfoActions(tasks, nil); len(got) != 0 {
+	if got := NeedsInfoActions(tasks, agents); len(got) != 0 {
 		t.Fatalf("second poll = %+v, want no actions", got)
 	}
 
 	tasks[1].Acceptance = "- done"
-	if got := NeedsInfoActions(tasks, nil); len(got) != 1 || got[0] != (Action{ID: "no-ac"}) {
+	if got := NeedsInfoActions(tasks, agents); len(got) != 1 || got[0] != (Action{ID: "no-ac"}) {
 		t.Fatalf("after filling in = %+v, want removal from no-ac", got)
 	}
 }
