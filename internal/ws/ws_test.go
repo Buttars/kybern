@@ -107,6 +107,29 @@ func TestDeliver(t *testing.T) {
 	}
 }
 
+func TestDeliverKeepsStalledPrompt(t *testing.T) {
+	e := testrepo.New(t)
+	repo := e.Repo()
+	e.Tab("slow", "idle")
+	if err := e.Store.Enqueue(state.Message{Repo: repo.Root, Name: "slow", Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	e.Fail["agent prompt"] = true
+	if err := ws.Deliver(e.Store, repo.Herdr); err != nil {
+		t.Fatal(err)
+	}
+	if msgs, _ := e.Store.Pending(); len(msgs) != 1 {
+		t.Fatalf("still queued = %v, want the stalled prompt kept", msgs)
+	}
+	delete(e.Fail, "agent prompt")
+	if err := ws.Deliver(e.Store, repo.Herdr); err != nil {
+		t.Fatal(err)
+	}
+	if msgs, _ := e.Store.Pending(); len(msgs) != 0 {
+		t.Fatalf("still queued = %v, want the retry delivered", msgs)
+	}
+}
+
 func TestDeliverWaitsForAgentToStart(t *testing.T) {
 	e := testrepo.New(t)
 	repo := e.Repo()

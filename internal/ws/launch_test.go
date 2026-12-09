@@ -170,6 +170,18 @@ func TestLaunchNoWaitKeepsPromptForLateAgent(t *testing.T) {
 	}
 }
 
+func TestLaunchQueuesStalledOpeningPrompt(t *testing.T) {
+	e := testrepo.New(t)
+	e.Tasks = []td.Task{spec("td-1", "Stalls")}
+	e.Fail["agent prompt"] = true
+
+	launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"})
+
+	if msgs, _ := e.Store.Pending(); len(msgs) != 1 || !strings.Contains(msgs[0].Text, "Work td-1.") {
+		t.Fatalf("queued = %v, want the opening prompt kept for watchd", msgs)
+	}
+}
+
 func spec(id, title string) td.Task {
 	return td.Task{ID: id, Title: title, Status: "open", Description: "goal", Acceptance: "- done"}
 }

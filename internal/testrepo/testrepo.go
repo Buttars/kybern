@@ -290,6 +290,9 @@ func (e *Env) herdr(args []string) (string, error) {
 	case "tab close":
 		delete(e.Agents, strings.TrimPrefix(args[2], "t:"))
 	case "agent prompt":
+		if !slices.Contains(args, "--wait") {
+			return "", fmt.Errorf("fake herdr: agent prompt without --wait can be silently dropped")
+		}
 		e.Agents[strings.TrimPrefix(args[2], "p:")] = "working"
 	}
 	return result(map[string]any{})

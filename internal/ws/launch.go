@@ -3,6 +3,7 @@ package ws
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -331,7 +332,11 @@ func (r *Repo) prompt(name, text string) error {
 				return err
 			}
 			if agent != nil && agent.Idle() {
-				return r.Herdr.Prompt(agent.PaneID, text)
+				if err := r.Herdr.Prompt(agent.PaneID, text); err != nil {
+					fmt.Fprintf(os.Stderr, "ai-ws: prompting %s: %v; queued for watchd\n", name, err)
+					return r.Tell(name, text)
+				}
+				return nil
 			}
 		}
 		if time.Now().After(deadline) {

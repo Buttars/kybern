@@ -97,8 +97,12 @@ func (h Herdr) AgentInTab(tab string) (*Agent, error) {
 	return nil, nil
 }
 
+// Prompt submits text and fails unless the agent starts on it: herdr can
+// report an agent idle before its TUI takes input, and without --wait a
+// prompt sent then is accepted and silently dropped. blocked counts as
+// started, since a permission prompt can be the turn's first state.
 func (h Herdr) Prompt(pane, text string) error {
-	_, err := h.out("agent", "prompt", pane, text)
+	_, err := h.out("agent", "prompt", pane, text, "--wait", "--until", "working", "--until", "blocked", "--timeout", "15000")
 	return err
 }
 
