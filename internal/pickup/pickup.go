@@ -62,6 +62,17 @@ func Missing(t td.Task, known []string) []string {
 	return m
 }
 
+// EpicMissing names what an epic needs before it is validated: what Missing
+// names, and acceptance criteria even though an epic plans without them, as
+// they are the outcomes it is validated against.
+func EpicMissing(t td.Task, known []string) []string {
+	m := Missing(t, known)
+	if strings.TrimSpace(t.Acceptance) == "" && !slices.Contains(m, "acceptance criteria") {
+		m = append(m, "acceptance criteria")
+	}
+	return m
+}
+
 // AgentMissing is Missing's agent check alone: "" unless t names more than
 // one agent, or one that is not in known.
 func AgentMissing(t td.Task, known []string) string {
@@ -168,18 +179,31 @@ type Action struct {
 }
 
 // NeedsInfoActions labels open, unspecified tasks that an agent could
-// otherwise pick up, and unlabels them once specified. The label records that
-// the comment was posted, so a task is never commented on twice.
+// otherwise pick up, and every unspecified epic that is not closed, since an
+// epic's acceptance criteria are the outcomes it is validated against. It
+// unlabels them once specified. The label records that the comment was
+// posted, so a task is never commented on twice.
 func NeedsInfoActions(tasks []td.Task, known []string) []Action {
 	var out []Action
 	for _, t := range tasks {
 		labelled := slices.Contains(t.Labels, NeedsInfo)
 		missing := Missing(t, known)
-		switch {
-		case labelled && len(missing) == 0:
+		if t.Type == "epic" {
+			missing = EpicMissing(t, known)
+		}
+		if labelled && len(missing) == 0 {
 			out = append(out, Action{ID: t.ID})
-		case !labelled && len(missing) > 0 && t.Status == "open" && t.Type != "epic" &&
-			!slices.Contains(t.Labels, Hold) && t.Label("bookmark") == "":
+			continue
+		}
+		if labelled || len(missing) == 0 || slices.Contains(t.Labels, Hold) {
+			continue
+		}
+		switch {
+		case t.Type == "epic" && t.Status != "closed":
+			out = append(out, Action{ID: t.ID, Add: true, Comment: fmt.Sprintf(
+				"Needs info: add %s. The epic will not be validated until then.",
+				strings.Join(missing, " and "))})
+		case t.Type != "epic" && t.Status == "open" && t.Label("bookmark") == "":
 			out = append(out, Action{ID: t.ID, Add: true, Comment: fmt.Sprintf(
 				"Needs info: add %s. No agent will pick this task up until then.",
 				strings.Join(missing, " and "))})

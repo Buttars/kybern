@@ -164,26 +164,32 @@ func TestNeedsInfoActions(t *testing.T) {
 		edit(&x)
 		return x
 	}
+	// An epic is validated against its acceptance criteria, so it is
+	// labelled even while worked.
+	epic := skipped("epic", func(t *td.Task) { t.Type, t.Status, t.Labels = "epic", "in_progress", []string{"bookmark:e"} })
 	tasks := []td.Task{
-		bare, noAC, task("fine"),
+		bare, noAC, epic, task("fine"),
 		skipped("plan", func(t *td.Task) { t.Labels = []string{"agent:plan"} }),
-		skipped("epic", func(t *td.Task) { t.Type = "epic" }),
 		skipped("held", func(t *td.Task) { t.Labels = []string{Hold} }),
 		skipped("worked", func(t *td.Task) { t.Labels = []string{"bookmark:b"} }),
 		skipped("closed", func(t *td.Task) { t.Status = "closed" }),
+		skipped("closed-epic", func(t *td.Task) { t.Type, t.Status = "epic", "closed" }),
 	}
 
 	got := NeedsInfoActions(tasks, agents)
-	if len(got) != 2 || got[0].ID != "bare" || got[1].ID != "no-ac" || !got[0].Add || !got[1].Add {
-		t.Fatalf("actions = %+v, want add on bare and no-ac", got)
+	if len(got) != 3 || got[0].ID != "bare" || got[1].ID != "no-ac" || got[2].ID != "epic" || !got[0].Add || !got[1].Add || !got[2].Add {
+		t.Fatalf("actions = %+v, want add on bare, no-ac and epic", got)
 	}
 	if !strings.Contains(got[0].Comment, "description and acceptance criteria") ||
 		strings.Contains(got[1].Comment, "description") {
 		t.Fatalf("comments don't name the missing fields: %q / %q", got[0].Comment, got[1].Comment)
 	}
+	if !strings.Contains(got[2].Comment, "acceptance criteria") || !strings.Contains(got[2].Comment, "validated") {
+		t.Fatalf("epic comment = %q", got[2].Comment)
+	}
 
 	// After applying, the label is present: a second poll must do nothing.
-	for i := range tasks[:2] {
+	for i := range tasks[:3] {
 		tasks[i].Labels = append(tasks[i].Labels, NeedsInfo)
 	}
 	if got := NeedsInfoActions(tasks, agents); len(got) != 0 {
