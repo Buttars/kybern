@@ -18,8 +18,6 @@ COMMANDS
                            agent is gone gets a new one on its bookmark (and is
                            unblocked). --no-focus leaves focus where it is (W in td
                            monitor uses it)
-  ai-ws NAME               the same without a task: workspace and bookmark NAME on the
-                           current change's parent, no label, no prompt
   ai-ws land NAME          move NAME forward over commits its agent made past it, rebase
                            it onto trunk(), then open a PR and hand it to the agent, or
                            push it as trunk when the repo sets ai-ws.land=push. Waits
@@ -126,8 +124,8 @@ AGENTS (agent:NAME label)
   opencode session is created in the agent and then opened (ai-ws session-exec), since
   opencode has no flag for it. A default agent with no settings for the harness starts
   the harness as it is; a named one that is missing is refused, as is more than one
-  agent: label. ai-ws NAME, which has no task, starts the harness as it is. Validate
-  sessions start in validate, or the harness as it is without settings for it.
+  agent: label. Validate sessions start in validate, or the harness as it is without
+  settings for it.
 
   A plan task is one whose agent is plan. Its plan is a Plan: comment on it, so it
   needs a description but no acceptance criteria, and approving it drops its bookmark
@@ -148,7 +146,7 @@ PER-REPO SETTINGS (jj config set --repo KEY VALUE)
   ai-ws.pickup = true      let watchd start agents on tasks on its own (default: off);
                            set it with ai-ws pickup on, which also registers the repo
   ai-ws.herdr-workspace = LABEL
-                           open every new agent tab (ai-ws NAME, ai-ws task, watchd) in the
+                           open every new agent tab (ai-ws task, watchd) in the
                            herdr workspace labelled LABEL, creating it when missing
                            (default: the workspace ai-ws runs in, else the focused one)
   ai-ws.max-agents = N     most agents watchd keeps working on the repo's tasks

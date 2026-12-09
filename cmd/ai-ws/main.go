@@ -29,9 +29,15 @@ import (
 	"github.com/Buttars/kybern/internal/ws"
 )
 
+var commands = map[string]bool{
+	"log": true, "watchd": true, "doctor": true, "agent-exec": true, "session-exec": true,
+	"done": true, "land": true, "task": true, "validate": true, "tell": true, "pickup": true,
+	"reply": true, "prune": true, "status": true, "whoami": true,
+}
+
 func usage() {
 	logx.Printf("error: usage: %q", os.Args[1:])
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | validate pass|fail|gap ID TEXT | validate steered EPIC | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | doctor [--json] | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | validate pass|fail|gap ID TEXT | validate steered EPIC | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | doctor [--json] | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
 	monitor.Hold("ai-ws")
 	os.Exit(2)
 }
@@ -44,6 +50,9 @@ func main() {
 	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Print(help)
 		return
+	}
+	if !commands[args[0]] {
+		usage()
 	}
 	if args[0] == "log" {
 		showLog(args[1:])
@@ -180,9 +189,6 @@ func main() {
 		case cfg.AgentTokenFiles[l.Login] != "":
 			fmt.Println("agents use a separate token of this same account")
 		}
-	default:
-		need(1)
-		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), repo.AgentCommand(cfg, ws.DefaultAgent()))
 	}
 	if errors.Is(err, land.ErrNotLanded) {
 		logx.Printf("exit: not landed")
