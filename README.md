@@ -1,0 +1,124 @@
+# Kybern
+
+Hand a backlog to coding agents and spend your attention only on intent and
+judgement. You write tasks and approve results; Kybern starts a session on
+each task in its own jj workspace, stacks dependent work, returns rejections,
+validates the result and lands what you approve as a PR or a push to trunk.
+
+The CLI is still called `ai-ws`. The design is in
+[ARCHITECTURE.md](ARCHITECTURE.md), the vocabulary in
+[CONTEXT.md](CONTEXT.md), and the decisions in [docs/adr](docs/adr).
+
+## Requirements
+
+Kybern runs on Linux or macOS and drives these tools from `PATH`:
+
+| Tool                                                     | For                                         |
+| -------------------------------------------------------- | ------------------------------------------- |
+| [jj](https://jj-vcs.github.io/jj/)                       | workspaces, bookmarks, stacks               |
+| [td](https://github.com/Buttars/td), `nix` branch (fork) | tasks; the fork adds the hooks Kybern needs |
+| [herdr](https://herdr.dev)                               | the tabs sessions run in                    |
+| [gh](https://cli.github.com/), logged in                 | PRs, reviews and checks                     |
+| claude or opencode                                       | the agent harness                           |
+| diffnav, fzf                                             | `td-review`'s diff viewer and picker        |
+| direnv, devenv (optional)                                | trusted dev shells in new workspaces        |
+
+Repos must use jj with a GitHub remote, and `trunk()` must resolve.
+
+## Install with Nix
+
+The flake exposes the package (`package.nix`). The
+[nix-config](https://github.com/Buttars/nix-config) `ai` capability shows a
+full home-manager setup: environment, config file and the watchd service.
+
+## Install without Nix
+
+1. Install the binaries:
+
+   ```sh
+   go install github.com/Buttars/kybern/cmd/ai-ws@latest
+   go install github.com/Buttars/kybern/cmd/td-review@latest
+   git clone -b nix https://github.com/Buttars/td && (cd td && go install .)
+   ```
+
+2. Point td's hooks at Kybern in your shell profile:
+
+   ```sh
+   export TD_REVIEW_COMMAND="td-review"
+   export TD_GO_COMMAND="td-review go"
+   export TD_SEND_COMMAND="ai-ws task --no-focus"
+   export TD_CLOSE_HOOK="td-review --closed"
+   export HERDR_AGENT=opencode   # or claude (the default)
+   ```
+
+3. Write `~/.config/ai-ws/config.json`, mapping each agent to how each harness
+   starts it:
+
+   ```json
+   {
+     "agents": {
+       "plan": {
+         "claude": { "args": ["--permission-mode", "plan"] },
+         "opencode": { "agent": "plan", "args": [] }
+       },
+       "build": {
+         "claude": { "args": ["--permission-mode", "default"] },
+         "opencode": { "agent": "build", "args": [] }
+       },
+       "validate": {
+         "claude": { "args": ["--permission-mode", "default"] },
+         "opencode": { "agent": "build", "args": [] }
+       }
+     }
+   }
+   ```
+
+4. Run watchd as a user service. On systemd:
+
+   ```ini
+   # ~/.config/systemd/user/ai-ws-watchd.service
+   [Unit]
+   Description=ai-ws watchd
+
+   [Service]
+   ExecStart=%h/go/bin/ai-ws watchd
+   Environment=HERDR_AGENT=opencode
+   Environment=PATH=%h/go/bin:/usr/local/bin:/usr/bin:/bin
+   Restart=on-failure
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+   ```sh
+   systemctl --user enable --now ai-ws-watchd
+   ```
+
+   Make sure the service's `PATH` reaches every tool above.
+
+5. Check the setup: `ai-ws doctor` in a repo lists anything missing.
+
+Release binaries are planned (see the roadmap in ARCHITECTURE.md).
+
+## Use
+
+In a jj repo with td initialised (`td init`):
+
+```sh
+td create "Add a health check" --type task \
+  -d "Expose /healthz" --acceptance "GET /healthz returns 200; go test passes"
+ai-ws task <id>        # start a session on it now
+ai-ws pickup on        # or let watchd start sessions on specified tasks itself
+```
+
+Review with `td-review <id>` (or `d` in td monitor) and approve with
+`td approve <id>`; watchd lands the bookmark. `ai-ws status` shows every
+workspace, its tasks, session, PR and CI. `ai-ws --help` covers the rest.
+
+## Development
+
+```sh
+nix develop --command go test ./...
+```
+
+The landing tests drive real jj and git, which the dev shell provides.
