@@ -111,10 +111,9 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		repo.Notify(rec.Name, "closed without merging; workspace kept", "request")
 		return d.Store.DeletePR(rec.Repo, rec.Name)
 	}
-	if info, err := os.Stat(repo.Dir(rec.Name)); err != nil || !info.IsDir() {
-		repo.Notify(rec.Name, "workspace gone; stopped following "+pr.URL, "request")
-		return d.Store.DeletePR(rec.Repo, rec.Name)
-	}
+	// A PR whose workspace is gone is still followed: its merge has to land
+	// the bookmarks waiting on it, and comments for its missing agent reach
+	// the user through Tell.
 
 	inline, err := l.GH.InlineComments(pr.Number)
 	if err != nil {

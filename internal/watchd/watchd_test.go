@@ -271,3 +271,25 @@ func TestAgentAccountCommentsIgnored(t *testing.T) {
 		t.Fatalf("Activity = %d %v %s, want only the user's comment", count, authors, latest)
 	}
 }
+
+func TestFollowsPRAfterWorkspaceGone(t *testing.T) {
+	e, d := opened(t)
+	if err := e.Repo().Remove("w1"); err != nil {
+		t.Fatal(err)
+	}
+	delete(e.Agents, "ai · proj-w1")
+	rec, _ := e.Store.LoadPR(e.Root, "w1")
+	if err := d.PollPR(*rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := e.Store.LoadPR(e.Root, "w1"); rec == nil {
+		t.Fatal("stopped following the PR when its workspace went")
+	}
+	e.PRs[1].State = "MERGED"
+	if err := d.PollPR(*rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := e.Store.LoadPR(e.Root, "w1"); rec != nil {
+		t.Fatal("merge not handled")
+	}
+}
