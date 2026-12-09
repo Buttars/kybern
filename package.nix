@@ -29,15 +29,17 @@ buildGoModule {
   postInstall = ''
     for bin in $out/bin/*; do
       wrapProgram "$bin" --prefix PATH : ${
-        lib.makeBinPath [
-          jujutsu
-          git
-          gh
-          herdr
-          td
-          diffnav
-          fzf
-        ]
+        lib.makeBinPath (
+          lib.remove null [
+            jujutsu
+            git
+            gh
+            herdr
+            td
+            diffnav
+            fzf
+          ]
+        )
       }
     done
   '';
