@@ -337,3 +337,19 @@ func TestPruneAllKeepsBookmarklessWorkspace(t *testing.T) {
 		t.Fatal("watchd pruned a workspace that has no bookmark yet")
 	}
 }
+
+func TestMergeWaitsForSessionSummary(t *testing.T) {
+	e, d := opened(t)
+	e.Tasks = []td.Task{{ID: "td-1", Status: "closed", Labels: []string{"bookmark:w1"}}}
+	e.PRs[1].State = "MERGED"
+	poll(t, e, d)
+	if _, err := os.Stat(e.WS("w1")); err != nil {
+		t.Fatal("workspace removed before the agent summarized")
+	}
+	e.Comments = map[string][]td.Comment{"td-1": {{Text: "Session summary: done", CreatedAt: "2999-01-01T00:00:00Z"}}}
+	e.Tab("w1", "idle") // its turn writing the summary is over
+	d.FinishAll()
+	if _, err := os.Stat(e.WS("w1")); err == nil {
+		t.Fatal("workspace kept after the summary")
+	}
+}

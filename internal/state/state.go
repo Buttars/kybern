@@ -423,3 +423,50 @@ func (s Store) QueuedLands() ([]LandRequest, error) {
 	}
 	return out, nil
 }
+
+// Finishing is a workspace whose work has landed, waiting for its agent to
+// write a session summary before the workspace is removed.
+type Finishing struct {
+	Repo  string    `json:"repo"`
+	Name  string    `json:"name"`
+	Tasks []string  `json:"tasks"`
+	Since time.Time `json:"since"`
+}
+
+func (s Store) finishingPath(repo, name string) string {
+	return s.path("finishing", filepath.Base(repo), name+".json")
+}
+
+func (s Store) SaveFinishing(f Finishing) error {
+	return s.write(s.finishingPath(f.Repo, f.Name), f)
+}
+
+func (s Store) DeleteFinishing(repo, name string) error {
+	return ignoreMissing(os.Remove(s.finishingPath(repo, name)))
+}
+
+// Finishings lists every workspace waiting on its summary, across repos.
+func (s Store) Finishings() ([]Finishing, error) {
+	repos, err := os.ReadDir(s.path("finishing"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Finishing
+	for _, r := range repos {
+		files, err := s.list(s.path("finishing", r.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			var fin Finishing
+			if _, err := s.read(f, &fin); err != nil {
+				return nil, err
+			}
+			out = append(out, fin)
+		}
+	}
+	return out, nil
+}

@@ -209,10 +209,7 @@ func (l *Lander) pushToTrunk(name, trunk, remote string, in jj.JJ, rebaseOp stri
 	}
 	l.notify(name, "pushed to "+trunk)
 	l.LandWaiting(name)
-	if err := r.Remove(name); err != nil {
-		l.ask(name, "pushed, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'ai-ws done "+name+"'")
-	}
-	return nil
+	return r.Finish(name, name+" was pushed to "+trunk)
 }
 
 // alreadyInReview reports whether NAME already has an open PR at its current
@@ -276,7 +273,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 // Merged cleans up after NAME's PR merged: bookmarks stacked on it get the
 // commit they forked from recorded (a squash merge leaves NAME's own commits
 // outside trunk), NAME's bookmark goes, the waiting bookmarks land, and the
-// workspace is removed if it is clean.
+// workspace is finished (ws.Repo.Finish).
 func (l *Lander) Merged(name string) error {
 	r := l.Repo
 	if err := r.JJ.Fetch(); err != nil {
@@ -313,10 +310,7 @@ func (l *Lander) Merged(name string) error {
 		return err
 	}
 	l.LandWaiting(name)
-	if err := r.Remove(name); err != nil {
-		l.ask(name, "merged, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'ai-ws done "+name+"'")
-	}
-	return nil
+	return r.Finish(name, "The PR for "+name+" merged")
 }
 
 // LandWaiting lands the bookmarks that were waiting for parent.

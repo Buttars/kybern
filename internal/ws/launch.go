@@ -187,7 +187,7 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return "", err
 	}
 	if b := task.Label("bookmark"); b != "" && task.Status != "closed" && task.Status != "in_review" {
-		if alive, err := r.agentAlive(b); err != nil || alive {
+		if alive, err := r.AgentAlive(b); err != nil || alive {
 			if err == nil {
 				err = startable(task)
 			}
@@ -246,8 +246,8 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	return name, r.prompt(name, OpeningPrompt(task.ID, name))
 }
 
-// agentAlive reports whether NAME's tab has an agent in it.
-func (r *Repo) agentAlive(name string) (bool, error) {
+// AgentAlive reports whether NAME's tab has an agent in it.
+func (r *Repo) AgentAlive(name string) (bool, error) {
 	tab, err := r.Herdr.TabID(r.TabLabel(name))
 	if err != nil || tab == "" {
 		return false, err
