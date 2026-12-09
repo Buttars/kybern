@@ -67,7 +67,6 @@ func (d *Daemon) Run(ctx context.Context) error {
 			polled = time.Now()
 		}
 		if time.Since(checked) >= check {
-			d.FinishAll()
 			d.CheckAgents()
 			checked = time.Now()
 		}
@@ -128,27 +127,6 @@ func (d *Daemon) landQueued(req state.LandRequest) error {
 		repo.Notify(req.Name, "not landed: "+err.Error()+"; run 'ai-ws land "+req.Name+"' to retry", "request")
 	}
 	return nil
-}
-
-// FinishAll removes the landed workspaces whose agents have written their
-// session summary, or have run out of time to.
-func (d *Daemon) FinishAll() {
-	fins, err := d.Store.Finishings()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchd: reading finishing workspaces:", err)
-		return
-	}
-	for _, f := range fins {
-		repo, err := ws.Open(d.R, d.Store, f.Repo)
-		if err == nil {
-			err = repo.FinishPending(f)
-		} else if _, statErr := os.Stat(f.Repo); statErr != nil {
-			err = d.Store.DeleteFinishing(f.Repo, f.Name)
-		}
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: finishing %s %s: %v\n", f.Repo, f.Name, err)
-		}
-	}
 }
 
 // PruneAll removes finished workspaces in every registered repo, so agents
