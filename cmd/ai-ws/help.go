@@ -61,8 +61,9 @@ COMMANDS
                            message, fix}
   ai-ws whoami             print the GitHub account this repo is handled as
   ai-ws log [-f]           print the debug log (-f: keep following it): every ai-ws and
-                           td-review run with its outcome, notifications, and messages
-                           sent to agents
+                           td-review run with its outcome, notifications, messages
+                           queued for and sent to agents, and the errors watchd carries
+                           on past
   ai-ws watchd             run the background service (normally started for you)
 
   td-review ID | td-review | td-review approve [--all] | td-review go [ID] | td-review --closed ID
@@ -102,8 +103,8 @@ VALIDATION (validate label)
   have, the session creates the agreed fix tasks in the epic, records dismissed gaps
   as accepted, and runs ai-ws validate steered, which unblocks the epic. When every
   fix task is in review, a fresh session revalidates every outcome. An epic without
-  acceptance criteria is labelled needs-info and not validated; one whose tasks are on
-  separate branches is not validated, and watchd says so.
+  acceptance criteria is not validated (with pickup on, it is also labelled needs-info);
+  one whose tasks are on separate branches is not validated, and watchd says so.
 
 UNATTENDED PICKUP (ai-ws pickup on)
   watchd starts agents with ai-ws task on tasks that can be picked up: open, specified
@@ -112,7 +113,8 @@ UNATTENDED PICKUP (ai-ws pickup on)
   Higher priority goes first, then older. When a dependency is still in review, the new
   bookmark is built on top of the dependency's.
   - An open task that is not specified gets the needs-info label and one comment naming
-    the missing field; the label comes off once the field is filled in.
+    the missing field; the label comes off once the field is filled in. needs-info is
+    applied only in repos with pickup on.
   - hold keeps a specified task from starting until you remove the label; td defer
     parks it until a date.
   - A rejected task whose agent is gone gets a new agent on the same bookmark.
@@ -143,10 +145,12 @@ SETUP, ON EACH MACHINE
   3. Log gh in to every GitHub account you use (gh auth login; gh auth status lists
      them), and check ai-ws whoami in a repo of each.
 
-PER-REPO SETTINGS (jj config set --repo KEY VALUE)
+SETTINGS (jj config set --repo KEY VALUE, or --user for every repo)
+  ai-ws reads them with jj config get, so a repo's value overrides the user's.
   ai-ws.land = push        push to trunk instead of opening a PR (default: pr)
   ai-ws.pickup = true      let watchd start agents on tasks on its own (default: off);
-                           set it with ai-ws pickup on, which also registers the repo
+                           set it with ai-ws pickup on, which also registers the repo;
+                           set per user, it applies only in repos ai-ws already knows
   ai-ws.herdr-workspace = LABEL
                            open every new agent tab (ai-ws task, watchd) in the
                            herdr workspace labelled LABEL, creating it when missing
