@@ -117,12 +117,22 @@ func startable(t td.Task) error {
 }
 
 // Launch opens a workspace for a td task and starts an agent there, scoped to
-// the task through TD_TASK, and tells it to work the task. It returns the
-// bookmark name.
+// the task through TD_TASK, and tells it to work the task. A task that has a
+// bookmark but whose agent is gone gets a new agent on that bookmark instead.
+// It returns the bookmark name.
 func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	task, err := tasks.Show(l.Task)
 	if err != nil {
 		return "", err
+	}
+	if b := task.Label("bookmark"); b != "" && task.Status != "closed" && task.Status != "in_review" {
+		if alive, err := r.agentAlive(b); err != nil || alive {
+			if err == nil {
+				err = startable(task)
+			}
+			return "", err
+		}
+		return b, r.restart(tasks, task, b, l.Agent)
 	}
 	if err := startable(task); err != nil {
 		return "", err
@@ -165,6 +175,34 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: "Work " + task.ID + "."})
 	}
 	return name, r.prompt(name, "Work "+task.ID+".")
+}
+
+// agentAlive reports whether NAME's tab has an agent in it.
+func (r *Repo) agentAlive(name string) (bool, error) {
+	tab, err := r.Herdr.TabID(r.TabLabel(name))
+	if err != nil || tab == "" {
+		return false, err
+	}
+	agent, err := r.Herdr.AgentInTab(tab)
+	return agent != nil, err
+}
+
+// restart puts a new agent on a task whose agent is gone, unblocking it if
+// watchd blocked it for that, and closes the old tab if it is still open.
+func (r *Repo) restart(tasks td.TD, task td.Task, name, agent string) error {
+	if err := r.CloseTab(name); err != nil {
+		return err
+	}
+	if task.Status == "blocked" {
+		if err := tasks.Unblock(task.ID); err != nil {
+			return err
+		}
+	}
+	err := r.Relaunch(task.ID, name, agent, "Work "+task.ID+".")
+	if errors.Is(err, ErrNoBookmark) {
+		return fmt.Errorf("%s's agent is gone and so is its bookmark %s; remove the bookmark:%s label to start it afresh", task.ID, name, name)
+	}
+	return err
 }
 
 // ErrNoBookmark means a relaunch found no bookmark to put the agent back on.

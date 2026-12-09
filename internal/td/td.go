@@ -166,3 +166,8 @@ func (t TD) do(args ...string) error {
 	_, err := t.R.Run(run.Cmd{Dir: t.Dir, Name: "td", Args: args})
 	return err
 }
+
+// Unblock returns a blocked task to open.
+func (t TD) Unblock(id string) error {
+	return t.do("unblock", id)
+}

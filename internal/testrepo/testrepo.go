@@ -371,6 +371,14 @@ func (e *Env) td(args []string) (string, error) {
 			}
 		}
 		return "", fmt.Errorf("fake td: no task %s", args[1])
+	case "unblock":
+		for i := range e.Tasks {
+			if e.Tasks[i].ID == args[1] {
+				e.Tasks[i].Status = "open"
+				return "", nil
+			}
+		}
+		return "", fmt.Errorf("fake td: no task %s", args[1])
 	case "comment":
 		return "", nil
 	case "comments":

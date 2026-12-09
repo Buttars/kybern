@@ -192,6 +192,7 @@ func TestLaunchRefusesTasksNotReadyToStart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := testrepo.New(t)
 			e.Tasks = []td.Task{c.task}
+			e.Tab("other", "working")
 			labels := slices.Clone(c.task.Labels)
 
 			_, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Agent: "claude"})
@@ -228,5 +229,32 @@ func TestLaunchFocus(t *testing.T) {
 		if len(tabs) != 1 || strings.Contains(tabs[0], "--no-focus") == focus {
 			t.Fatalf("focus %v: tab create = %v", focus, tabs)
 		}
+	}
+}
+
+func TestLaunchRestartsTaskWhoseAgentIsGone(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("thing", "master", "t.txt", "t\n")
+	task := spec("td-1", "Thing")
+	task.Status = "blocked"
+	task.Labels = []string{"bookmark:thing"}
+	e.Tasks = []td.Task{task}
+	e.Tab("thing", "") // watchd blocked it: the tab is open, its agent gone
+
+	name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"})
+	if name != "thing" {
+		t.Fatalf("name = %q, want the existing bookmark", name)
+	}
+	if e.Tasks[0].Status != "open" {
+		t.Fatalf("status = %s, want unblocked", e.Tasks[0].Status)
+	}
+	if len(e.Called("herdr", "tab close")) != 1 || len(e.Called("herdr", "tab create")) != 1 {
+		t.Fatal("old tab not replaced by a new agent tab")
+	}
+	if got := e.Called("jj", "workspace add"); len(got) != 0 {
+		t.Fatalf("workspace re-added: %v", got)
+	}
+	if msgs, _ := e.Store.Pending(); len(msgs) != 1 || msgs[0].Name != "thing" {
+		t.Fatalf("queued = %+v, want the opening prompt", msgs)
 	}
 }
