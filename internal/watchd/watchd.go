@@ -108,7 +108,7 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		repo.Notify(rec.Name, "merged: "+pr.URL, "done")
 		return l.Merged(rec.Name)
 	case "CLOSED":
-		repo.Notify(rec.Name, "closed without merging; workspace kept", "request")
+		repo.Notify(rec.Name, "closed without merging; workspace kept (remove it with 'ai-ws done "+rec.Name+"')", "request")
 		return d.Store.DeletePR(rec.Repo, rec.Name)
 	}
 	// A PR whose workspace is gone is still followed: its merge has to land

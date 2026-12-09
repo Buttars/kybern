@@ -224,10 +224,15 @@ func (rv Reviewer) Closed(cwd, id string) error {
 	if err != nil {
 		return err
 	}
+	var pending []string
 	for _, other := range tasks {
 		if other.Label("repo") == t.Repo && other.Status != "closed" {
-			return nil
+			pending = append(pending, other.ID)
 		}
+	}
+	if len(pending) > 0 {
+		fmt.Printf("td-review: %s lands once these are closed too: %s\n", t.Bookmark, strings.Join(pending, ", "))
+		return nil
 	}
 	dir, err := t.Dir(rv.Projects, cwd)
 	if err != nil {

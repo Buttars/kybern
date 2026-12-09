@@ -96,7 +96,7 @@ func (l *Lander) Land(name string) error {
 		if r.Store.Landed(r.Root, name) {
 			return nil
 		}
-		l.ask(name, "not landed: no bookmark "+name+" in "+r.Name)
+		l.ask(name, "not landed: no bookmark "+name+" in "+r.Name+"; create it on the work to land, then run 'ai-ws land "+name+"'")
 		return ErrNotLanded
 	}
 
@@ -143,7 +143,7 @@ func (l *Lander) Land(name string) error {
 
 	trunk, remote, err := r.JJ.Trunk()
 	if err != nil {
-		l.ask(name, "not landed: "+err.Error())
+		l.ask(name, "not landed: "+err.Error()+"; fix it, then run 'ai-ws land "+name+"'")
 		return ErrNotLanded
 	}
 	push := r.JJ.Config("ai-ws.land") == "push"
@@ -165,7 +165,7 @@ func (l *Lander) Land(name string) error {
 	}
 	rebaseOp, err := in.Mutate("rebase", append(append([]string{"rebase"}, src...), "-d", "trunk()", "--skip-emptied")...)
 	if err != nil {
-		l.ask(name, "not landed: rebase failed: "+err.Error())
+		l.ask(name, "not landed: rebase failed: "+err.Error()+"; run 'ai-ws land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	if conflicted, err := r.JJ.Has("trunk().." + b + " & conflicts()"); err != nil || conflicted {
@@ -192,13 +192,13 @@ func (l *Lander) pushToTrunk(name, trunk, remote string, in jj.JJ, rebaseOp stri
 	setOp, err := r.JJ.Mutate("point bookmark", "bookmark", "set", trunk, "-r", jj.Bookmark(name))
 	if err != nil {
 		_ = in.OpRevert(rebaseOp)
-		l.ask(name, "not landed: moving "+trunk+" failed; rebase undone")
+		l.ask(name, "not landed: moving "+trunk+" failed; rebase undone; run 'ai-ws land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	if err := r.JJ.Push(remote, trunk); err != nil {
 		_ = r.JJ.OpRevert(setOp)
 		_ = in.OpRevert(rebaseOp)
-		l.ask(name, "not landed: pushing "+trunk+" failed; rebase undone")
+		l.ask(name, "not landed: pushing "+trunk+" failed; rebase undone; run 'ai-ws land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	if err := r.Store.MarkLanded(r.Root, name); err != nil {
@@ -210,7 +210,7 @@ func (l *Lander) pushToTrunk(name, trunk, remote string, in jj.JJ, rebaseOp stri
 	l.notify(name, "pushed to "+trunk)
 	l.LandWaiting(name)
 	if err := r.Remove(name); err != nil {
-		l.ask(name, "pushed, but kept its workspace: "+err.Error())
+		l.ask(name, "pushed, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'ai-ws done "+name+"'")
 	}
 	return nil
 }
@@ -233,7 +233,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	r := l.Repo
 	_ = r.JJ.BookmarkTrack(name, remote)
 	if err := r.JJ.Push(remote, name); err != nil {
-		l.ask(name, "not landed: pushing "+name+" failed")
+		l.ask(name, "not landed: pushing "+name+" failed; run 'ai-ws land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	head, err := r.JJ.Revs(jj.Bookmark(name))
@@ -249,7 +249,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 		pr, err = creator.Create(name, trunk)
 	}
 	if err != nil {
-		l.ask(name, "pushed, but opening the PR failed: "+err.Error())
+		l.ask(name, "pushed, but opening the PR failed: "+err.Error()+"; run 'ai-ws land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	rec, err := r.Store.LoadPR(r.Root, name)
@@ -309,7 +309,7 @@ func (l *Lander) Merged(name string) error {
 	}
 	l.LandWaiting(name)
 	if err := r.Remove(name); err != nil {
-		l.ask(name, "merged, but kept its workspace: "+err.Error())
+		l.ask(name, "merged, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'ai-ws done "+name+"'")
 	}
 	return nil
 }
