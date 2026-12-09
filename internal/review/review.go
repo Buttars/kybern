@@ -163,8 +163,9 @@ func (rv Reviewer) ShowDiff(dir string, t Target) error {
 	return nav.Run()
 }
 
-// Approve approves in-review tasks of the current workspace's bookmark:
-// all of them, or those picked with fzf. flags go to `td approve`.
+// Approve approves in-review tasks of the current workspace's bookmark, or,
+// outside an ai-ws workspace, of any bookmark: all of them (workspace only),
+// or those picked with fzf. flags go to `td approve`.
 func (rv Reviewer) Approve(cwd string, all bool, flags []string) error {
 	j := jj.JJ{R: rv.R, Dir: cwd}
 	root, err := j.WorkspaceRoot("default")
@@ -176,22 +177,21 @@ func (rv Reviewer) Approve(cwd string, all bool, flags []string) error {
 		return err
 	}
 	repo := filepath.Base(root)
-	if here == root {
-		return fmt.Errorf("not in an ai-ws workspace (../%s-NAME)", repo)
+	bookmark := ""
+	if here != root {
+		bookmark = strings.TrimPrefix(filepath.Base(here), repo+"-")
+	} else if all {
+		return fmt.Errorf("--all approves one workspace's tasks; run it in ../%s-NAME, or pick tasks without it", repo)
 	}
-	bookmark := strings.TrimPrefix(filepath.Base(here), repo+"-")
 	tasks, err := rv.TD.InReview()
 	if err != nil {
 		return err
 	}
-	var lines []string
-	for _, task := range tasks {
-		t := targetOf(task)
-		if t.Bookmark == bookmark && (t.Repo == "" || t.Repo == repo) {
-			lines = append(lines, task.ID+"\t"+task.Title)
-		}
-	}
+	lines := approvable(tasks, bookmark, repo)
 	if len(lines) == 0 {
+		if bookmark == "" {
+			return fmt.Errorf("no in-review task has a bookmark: label")
+		}
 		return fmt.Errorf("no in-review task has label bookmark:%s", bookmark)
 	}
 	if !all {
@@ -279,4 +279,22 @@ func fzf(lines []string, args ...string) ([]string, error) {
 		}
 	}
 	return picked, nil
+}
+
+// approvable lists "ID\tTitle" for the in-review tasks of bookmark in repo,
+// or "ID\tTitle\tBookmark" for those of every bookmark when bookmark is "".
+func approvable(tasks []td.Task, bookmark, repo string) []string {
+	var lines []string
+	for _, task := range tasks {
+		t := targetOf(task)
+		if t.Bookmark == "" || bookmark != "" && (t.Bookmark != bookmark || t.Repo != "" && t.Repo != repo) {
+			continue
+		}
+		line := task.ID + "\t" + task.Title
+		if bookmark == "" {
+			line += "\t" + t.Bookmark
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }

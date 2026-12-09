@@ -137,3 +137,19 @@ func TestClosedLeavesLandingToWatchd(t *testing.T) {
 		t.Fatalf("queued = %+v", reqs)
 	}
 }
+
+func TestApprovable(t *testing.T) {
+	tasks := []td.Task{
+		{ID: "td-a", Title: "A", Labels: []string{"bookmark:w1"}},
+		{ID: "td-b", Title: "B", Labels: []string{"bookmark:w2"}},
+		{ID: "td-c", Title: "C", Labels: []string{"bookmark:w1", "repo:other"}},
+		{ID: "td-d", Title: "D"},
+	}
+	if got := approvable(tasks, "w1", "proj"); !slices.Equal(got, []string{"td-a\tA"}) {
+		t.Errorf("in workspace w1: %q", got)
+	}
+	want := []string{"td-a\tA\tw1", "td-b\tB\tw2", "td-c\tC\tw1"}
+	if got := approvable(tasks, "", "proj"); !slices.Equal(got, want) {
+		t.Errorf("outside a workspace: %q, want %q", got, want)
+	}
+}
