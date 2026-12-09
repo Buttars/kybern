@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Buttars/kybern/internal/jj"
 	"github.com/Buttars/kybern/internal/logx"
 	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
@@ -86,6 +87,48 @@ func (r *Repo) FinishPending(f state.Finishing) error {
 		return err
 	}
 	return r.removeLanded(f.Name)
+}
+
+// DropPlan deletes NAME's bookmark and removes its workspace once its plan
+// task is approved: a plan is a Plan: comment, so there is nothing to land.
+// Commits on the bookmark or in its workspace are not a plan, so a bookmark
+// with any is kept and the user asked to deal with them.
+func (r *Repo) DropPlan(name string) error {
+	b := jj.Bookmark(name)
+	has, err := r.JJ.Has(b)
+	if err != nil {
+		return err
+	}
+	var heads []string
+	if has {
+		heads = append(heads, b)
+	}
+	if r.exists(name) {
+		heads = append(heads, jj.WorkingCopy(name))
+	}
+	if len(heads) > 0 {
+		work, err := r.JJ.Revs("trunk()..(" + strings.Join(heads, " | ") + ") ~ empty()")
+		if err != nil {
+			return err
+		}
+		if len(work) > 0 {
+			r.Notify(name, fmt.Sprintf("plan approved, but %s carries %d commit(s) a plan should not have: %s; land them with 'ai-ws land %s' or abandon them, then run 'ai-ws done %s' and 'jj bookmark delete %s'",
+				name, len(work), strings.Join(work, ", "), name, name, name), "request")
+			return nil
+		}
+	}
+	// Before Remove: closing the tab ends the caller when it runs there.
+	if has {
+		if err := r.JJ.BookmarkDelete(name); err != nil {
+			return err
+		}
+	}
+	if err := r.Remove(name); err != nil {
+		r.Notify(name, "plan approved and bookmark dropped, but kept its workspace: "+err.Error()+"; run 'ai-ws done "+name+"'", "request")
+		return nil
+	}
+	r.Notify(name, "plan approved; bookmark and workspace dropped", "done")
+	return nil
 }
 
 func (r *Repo) removeLanded(name string) error {

@@ -116,6 +116,70 @@ func TestClosedLandsWhenLastTaskCloses(t *testing.T) {
 	}
 }
 
+// planWorkspace adds workspace name on master with bookmark name on its empty
+// working copy, as ai-ws task leaves it.
+func planWorkspace(e *testrepo.Env, name string) {
+	e.JJ("workspace", "add", "--name", name, "-r", "master", e.WS(name))
+	e.Sh(e.WS(name), "jj", "bookmark", "create", name, "-r", "@")
+}
+
+func TestClosedDropsApprovedPlan(t *testing.T) {
+	e := testrepo.New(t)
+	planWorkspace(e, "p")
+	e.Tab("p", "idle")
+	e.Tasks = []td.Task{{ID: "td-p", Status: "closed", Labels: []string{"bookmark:p", "agent:plan"}}}
+	rv := Reviewer{R: e.Runner(), Store: e.Store, Projects: t.TempDir(), TD: td.TD{R: e.Runner(), Dir: e.Root}}
+	// Dropping needs no network, so it happens in the hook even with watchd up.
+	unlock, ok, err := e.Store.TryLock("watchd")
+	if err != nil || !ok {
+		t.Fatal("taking watchd's lock:", err)
+	}
+	defer unlock()
+
+	if _, err := rv.Closed(e.Root, "td-p"); err != nil {
+		t.Fatal(err)
+	}
+	if taken, _ := e.Repo().JJ.BookmarkTaken("p"); taken {
+		t.Fatal("bookmark kept")
+	}
+	if _, err := os.Stat(e.WS("p")); err == nil {
+		t.Fatal("workspace kept")
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("a plan was landed")
+	}
+	if reqs, _ := e.Store.QueuedLands(); len(reqs) != 0 {
+		t.Fatalf("queued = %+v, want nothing for watchd", reqs)
+	}
+}
+
+func TestClosedKeepsPlanWithCommits(t *testing.T) {
+	e := testrepo.New(t)
+	planWorkspace(e, "p")
+	// Past the bookmark, where an agent's `jj describe; jj new` leaves them.
+	e.Write("p", "stray.txt", "x\n")
+	e.Sh(e.WS("p"), "jj", "describe", "-m", "stray")
+	e.Sh(e.WS("p"), "jj", "new")
+	e.Tasks = []td.Task{{ID: "td-p", Status: "closed", Labels: []string{"bookmark:p", "agent:plan"}}}
+	rv := Reviewer{R: e.Runner(), Store: e.Store, Projects: t.TempDir(), TD: td.TD{R: e.Runner(), Dir: e.Root}}
+
+	if _, err := rv.Closed(e.Root, "td-p"); err != nil {
+		t.Fatal(err)
+	}
+	if taken, _ := e.Repo().JJ.BookmarkTaken("p"); !taken {
+		t.Fatal("bookmark dropped with commits on it")
+	}
+	if _, err := os.Stat(e.WS("p")); err != nil {
+		t.Fatal("workspace removed with commits in it")
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("a plan was landed")
+	}
+	if got := e.Called("herdr", "notification"); len(got) != 1 || !strings.Contains(got[0], "1 commit(s)") {
+		t.Fatalf("notifications = %v, want one asking about the commit", got)
+	}
+}
+
 func TestClosedLeavesLandingToWatchd(t *testing.T) {
 	e := testrepo.New(t)
 	e.Workspace("w1", "master", "w1.txt", "one\n")

@@ -17,6 +17,7 @@ import (
 	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/jj"
 	"github.com/Buttars/kybern/internal/land"
+	"github.com/Buttars/kybern/internal/pickup"
 	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
@@ -218,7 +219,8 @@ func (rv Reviewer) Approve(cwd string, all bool, flags []string) error {
 }
 
 // Closed is TD_CLOSE_HOOK: once every task labelled with the closed task's
-// bookmark is closed, land the bookmark. watchd lands it when it runs, so
+// bookmark is closed, land the bookmark, or drop it when those are all plan
+// tasks (ws.DropPlan). watchd lands it when it runs, so
 // the approval returns at once; otherwise it lands here, and landed says so.
 func (rv Reviewer) Closed(cwd, id string) (landed bool, err error) {
 	task, err := rv.TD.Show(id)
@@ -234,10 +236,15 @@ func (rv Reviewer) Closed(cwd, id string) (landed bool, err error) {
 		return false, err
 	}
 	var pending []string
+	plans := true
 	for _, other := range tasks {
-		if other.Label("repo") == t.Repo && other.Status != "closed" {
+		if other.Label("repo") != t.Repo {
+			continue
+		}
+		if other.Status != "closed" {
 			pending = append(pending, other.ID)
 		}
+		plans = plans && pickup.IsPlan(other)
 	}
 	if len(pending) > 0 {
 		fmt.Printf("td-review: %s lands once these are closed too: %s\n", t.Bookmark, strings.Join(pending, ", "))
@@ -250,6 +257,9 @@ func (rv Reviewer) Closed(cwd, id string) (landed bool, err error) {
 	repo, err := ws.Open(rv.R, rv.Store, dir)
 	if err != nil {
 		return false, err
+	}
+	if plans {
+		return false, repo.DropPlan(t.Bookmark)
 	}
 	if rv.Store.Held("watchd") {
 		fmt.Printf("td-review: watchd is landing %s\n", t.Bookmark)
