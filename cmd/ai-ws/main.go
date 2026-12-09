@@ -28,7 +28,7 @@ import (
 
 func usage() {
 	logx.Printf("error: usage: %q", os.Args[1:])
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
 	monitor.Hold("ai-ws")
 	os.Exit(2)
 }
@@ -103,6 +103,8 @@ func main() {
 			switch {
 			case rest[0] == "--no-focus":
 				l.Focus = false
+			case rest[0] == "--force":
+				l.Force = true
 			case rest[0] == "--on" && len(rest) > 1:
 				l.On = rest[1]
 				rest = rest[1:]

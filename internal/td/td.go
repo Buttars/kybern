@@ -21,6 +21,7 @@ type Task struct {
 	ID          string   `json:"id"`
 	Title       string   `json:"title"`
 	Type        string   `json:"type,omitempty"`
+	ParentID    string   `json:"parent_id,omitempty"`
 	Status      string   `json:"status"`
 	Labels      []string `json:"labels"`
 	Description string   `json:"description,omitempty"`

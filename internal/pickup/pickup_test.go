@@ -83,6 +83,21 @@ func TestEligibleConditions(t *testing.T) {
 	}
 }
 
+func TestBlockers(t *testing.T) {
+	x := task("x")
+	x.Labels = []string{Hold}
+	x.DeferUntil = "2026-12-06"
+	status := map[string]string{"a": "closed", "b": "in_review", "c": "blocked"}
+	got := Blockers(x, []string{"a", "b", "c", "d"}, status, now)
+	want := []string{"on hold", "deferred until 2026-12-06", "depends on c (blocked), d (missing)"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Blockers = %q, want %q", got, want)
+	}
+	if got := Blockers(task("x"), []string{"a", "b"}, status, now); len(got) != 0 {
+		t.Fatalf("Blockers = %q, want none", got)
+	}
+}
+
 func TestEligibleOrder(t *testing.T) {
 	at := func(id, prio, created string) td.Task {
 		x := task(id)

@@ -3,16 +3,20 @@ package main
 const help = `ai-ws: one jj workspace per coding agent, landed through td review.
 
 COMMANDS
-  ai-ws task ID [--on BOOKMARK] [--no-focus]
+  ai-ws task ID [--on BOOKMARK] [--no-focus] [--force]
                            add workspace ../<repo>-NAME for td task ID and open a herdr
                            tab running the agent ($HERDR_AGENT, default claude) with
                            TD_TASK=ID, told to work it. NAME is a slug of the title (at
                            most 30 characters, -2, -3 on collisions); the task gets
                            bookmark:NAME. Builds on BOOKMARK, or trunk(). Refused for a
                            task that is not open or lacks a description or acceptance
-                           criteria; hold is not checked. A task whose agent is gone gets
-                           a new one on its bookmark (and is unblocked). --no-focus leaves
-                           focus where it is (W in td monitor uses it)
+                           criteria. Also refused, unless --force, for a task on hold,
+                           deferred past today, or with a dependency not in review or
+                           closed, and for an epic none of whose open children could
+                           start (each child is listed with what stops it). A task whose
+                           agent is gone gets a new one on its bookmark (and is
+                           unblocked). --no-focus leaves focus where it is (W in td
+                           monitor uses it)
   ai-ws NAME               the same without a task: workspace and bookmark NAME on the
                            current change's parent, no label, no prompt
   ai-ws land NAME          move NAME forward over commits its agent made past it, rebase

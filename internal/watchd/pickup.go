@@ -109,7 +109,9 @@ func (d *Daemon) PickupRepo(root string) error {
 			fmt.Fprintf(os.Stderr, "watchd: %s: skipping %s: %s\n", repo.Root, t.ID, skip)
 			continue
 		}
-		name, err := repo.Launch(tasks, ws.Launch{Task: t.ID, On: on, Agent: agent, NoWait: true})
+		// Eligible has just applied the checks Force skips, so repeating them
+		// would only cost another td list and td dep per launch.
+		name, err := repo.Launch(tasks, ws.Launch{Task: t.ID, On: on, Agent: agent, NoWait: true, Force: true})
 		if err != nil && name == "" {
 			// Nothing was labelled, so the task stays eligible; going on to
 			// the next keeps one bad task from starving the rest.

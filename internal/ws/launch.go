@@ -98,6 +98,8 @@ type Launch struct {
 	// NoWait queues the opening prompt for watchd at once instead of waiting
 	// up to AgentWait for the agent.
 	NoWait bool
+	// Force starts a task that ready would refuse.
+	Force bool
 }
 
 // OpeningPrompt is an agent's first prompt. It names the bookmark because
@@ -108,8 +110,7 @@ func OpeningPrompt(task, bookmark string) string {
 }
 
 // startable refuses a task that already has an agent, is past open, or is not
-// specified. hold is deliberately not checked: starting a task by hand is how
-// the user overrides it.
+// specified. Unlike ready, --force does not override it.
 func startable(t td.Task) error {
 	if b := t.Label("bookmark"); b != "" {
 		return fmt.Errorf("%s already has agent %s; press o in td monitor or run td-review go %s to reach it", t.ID, b, t.ID)
@@ -121,6 +122,59 @@ func startable(t td.Task) error {
 		return fmt.Errorf("%s is missing its %s; add them with td update %s", t.ID, strings.Join(missing, " and "), t.ID)
 	}
 	return nil
+}
+
+const forceHint = "; ai-ws task --force starts it anyway"
+
+// ready refuses a task an agent could make no progress on: one pickup.Blockers
+// stops, or an epic none of whose open children could start.
+func ready(tasks td.TD, t td.Task, now time.Time) error {
+	all, err := tasks.All()
+	if err != nil {
+		return err
+	}
+	status := make(map[string]string, len(all))
+	for _, x := range all {
+		status[x.ID] = x.Status
+	}
+	blockers := func(x td.Task) ([]string, error) {
+		deps, err := tasks.Deps(x.ID)
+		return pickup.Blockers(x, deps, status, now), err
+	}
+	why, err := blockers(t)
+	if err != nil {
+		return err
+	}
+	if len(why) > 0 {
+		return fmt.Errorf("%s can't start: %s%s", t.ID, strings.Join(why, "; "), forceHint)
+	}
+	if t.Type != "epic" {
+		return nil
+	}
+	var children []string
+	for _, c := range all {
+		if c.ParentID != t.ID || c.Status == "closed" {
+			continue
+		}
+		why, err := blockers(c)
+		if err != nil {
+			return err
+		}
+		if b := c.Label("bookmark"); b != "" {
+			why = append([]string{"has agent " + b}, why...)
+		}
+		if c.Status != "open" {
+			why = append([]string{c.Status}, why...)
+		}
+		if len(why) == 0 {
+			return nil
+		}
+		children = append(children, "\n  "+c.ID+": "+strings.Join(why, "; "))
+	}
+	if len(children) == 0 {
+		return fmt.Errorf("epic %s has no open children%s", t.ID, forceHint)
+	}
+	return fmt.Errorf("none of epic %s's open children can start%s%s", t.ID, forceHint, strings.Join(children, ""))
 }
 
 // Launch opens a workspace for a td task and starts an agent there, scoped to
@@ -143,6 +197,11 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	}
 	if err := startable(task); err != nil {
 		return "", err
+	}
+	if !l.Force {
+		if err := ready(tasks, task, time.Now()); err != nil {
+			return "", err
+		}
 	}
 	base := "trunk()"
 	if l.On != "" {

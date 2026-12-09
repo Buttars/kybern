@@ -209,13 +209,87 @@ func TestLaunchRefusesTasksNotReadyToStart(t *testing.T) {
 	}
 }
 
-func TestLaunchIgnoresHold(t *testing.T) {
-	e := testrepo.New(t)
-	held := spec("td-1", "Held thing")
+func TestLaunchRefusesTasksThatCannotProgress(t *testing.T) {
+	held := spec("td-1", "Thing")
 	held.Labels = []string{"hold"}
-	e.Tasks = []td.Task{held}
+	deferred := spec("td-1", "Thing")
+	deferred.DeferUntil = "2999-01-01"
+	epic := spec("td-1", "Thing")
+	epic.Type = "epic"
+	child := func(id, status string, labels ...string) td.Task {
+		c := spec(id, "Child "+id)
+		c.ParentID, c.Status, c.Labels = "td-1", status, labels
+		return c
+	}
+	for name, c := range map[string]struct {
+		tasks []td.Task
+		deps  map[string][]string
+		want  []string
+	}{
+		"on hold":  {[]td.Task{held}, nil, []string{"td-1 can't start: on hold", "--force"}},
+		"deferred": {[]td.Task{deferred}, nil, []string{"deferred until 2999-01-01"}},
+		"unresolved deps": {
+			[]td.Task{spec("td-1", "Thing"), child("td-2", "in_progress"), child("td-3", "closed")},
+			map[string][]string{"td-1": {"td-2", "td-3", "td-9"}},
+			[]string{"depends on td-2 (in_progress), td-9 (missing)"},
+		},
+		"epic with blocked children": {
+			[]td.Task{
+				epic,
+				child("td-2", "blocked", "bookmark:b"),
+				child("td-3", "open", "hold"),
+				child("td-4", "open"),
+				child("td-5", "closed"),
+			},
+			map[string][]string{"td-4": {"td-3"}},
+			[]string{
+				"none of epic td-1's open children can start",
+				"\n  td-2: blocked; has agent b",
+				"\n  td-3: on hold",
+				"\n  td-4: depends on td-3 (open)",
+			},
+		},
+		"epic without open children": {
+			[]td.Task{epic, child("td-2", "closed")}, nil,
+			[]string{"epic td-1 has no open children"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := testrepo.New(t)
+			e.Tasks, e.Deps = c.tasks, c.deps
 
-	if name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"}); name != "held-thing" {
+			_, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Agent: "claude"})
+			for _, w := range c.want {
+				if err == nil || !strings.Contains(err.Error(), w) {
+					t.Fatalf("err = %v, want it to mention %q", err, w)
+				}
+			}
+			if strings.Contains(err.Error(), "td-5") {
+				t.Fatalf("err = %v, lists a closed child", err)
+			}
+			if exists(e.WS("thing")) || len(e.Called("td", "update")) != 0 || len(e.Called("herdr", "tab create")) != 0 {
+				t.Fatal("refused launch left a workspace, label or tab behind")
+			}
+
+			if name, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Agent: "claude", Force: true}); err != nil || name != "thing" {
+				t.Fatalf("forced launch = %q, %v", name, err)
+			}
+		})
+	}
+}
+
+func TestLaunchStartsEpicWithAStartableChild(t *testing.T) {
+	e := testrepo.New(t)
+	epic := spec("td-1", "Epic")
+	epic.Type = "epic"
+	ready, held := spec("td-2", "Ready"), spec("td-3", "Held")
+	ready.ParentID, held.ParentID = "td-1", "td-1"
+	held.Labels = []string{"hold"}
+	e.Tasks = []td.Task{epic, held, ready}
+	e.Deps = map[string][]string{"td-2": {"td-4"}}
+	e.Tasks = append(e.Tasks, td.Task{ID: "td-4", Status: "in_review"})
+
+	if name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"}); name != "epic" {
 		t.Fatalf("name = %q", name)
 	}
 }

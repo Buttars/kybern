@@ -39,17 +39,13 @@ func Eligible(tasks []td.Task, deps map[string][]string, now time.Time) []td.Tas
 	for _, t := range tasks {
 		status[t.ID] = t.Status
 	}
-	today := now.Format(time.DateOnly)
 	var out []td.Task
 	for _, t := range tasks {
 		if t.Status != "open" || t.Type == "epic" || !Specified(t) ||
-			slices.Contains(t.Labels, Hold) || slices.Contains(t.Labels, NeedsInfo) ||
-			t.DeferUntil > today || t.Label("bookmark") != "" {
+			slices.Contains(t.Labels, NeedsInfo) || t.Label("bookmark") != "" {
 			continue
 		}
-		if !slices.ContainsFunc(deps[t.ID], func(d string) bool {
-			return status[d] != "in_review" && status[d] != "closed"
-		}) {
+		if len(Blockers(t, deps[t.ID], status, now)) == 0 {
 			out = append(out, t)
 		}
 	}
@@ -60,6 +56,34 @@ func Eligible(tasks []td.Task, deps map[string][]string, now time.Time) []td.Tas
 			cmp.Compare(a.ID, b.ID),
 		)
 	})
+	return out
+}
+
+// Blockers says why t can't start yet: it is held, deferred past now's date,
+// or depends on a task that is not in review or closed. deps are t's
+// dependencies; status maps task IDs to their status, and a dependency it
+// lacks counts as missing.
+func Blockers(t td.Task, deps []string, status map[string]string, now time.Time) []string {
+	var out []string
+	if slices.Contains(t.Labels, Hold) {
+		out = append(out, "on hold")
+	}
+	if t.DeferUntil > now.Format(time.DateOnly) {
+		out = append(out, "deferred until "+t.DeferUntil)
+	}
+	var unmet []string
+	for _, d := range deps {
+		switch s := status[d]; s {
+		case "in_review", "closed":
+		case "":
+			unmet = append(unmet, d+" (missing)")
+		default:
+			unmet = append(unmet, d+" ("+s+")")
+		}
+	}
+	if len(unmet) > 0 {
+		out = append(out, "depends on "+strings.Join(unmet, ", "))
+	}
 	return out
 }
 
