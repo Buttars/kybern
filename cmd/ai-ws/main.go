@@ -98,7 +98,9 @@ func main() {
 		if len(args) < 2 {
 			usage()
 		}
-		l := ws.Launch{Task: args[1], HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: repo.AgentCommand(cfg, ws.DefaultAgent()), Focus: true}
+		// With watchd running, it delivers the opening prompt once the agent
+		// is up, so the caller (td monitor's W) isn't held for it.
+		l := ws.Launch{Task: args[1], HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: repo.AgentCommand(cfg, ws.DefaultAgent()), Focus: true, NoWait: repo.Store.Held("watchd")}
 		for rest := args[2:]; len(rest) > 0; rest = rest[1:] {
 			switch {
 			case rest[0] == "--no-focus":
