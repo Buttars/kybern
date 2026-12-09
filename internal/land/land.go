@@ -110,7 +110,7 @@ func (l *Lander) Land(name string) error {
 	}
 	if !clean {
 		l.ask(name, "not landed: its workspace has uncommitted changes")
-		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has uncommitted changes. Commit them into %s (or discard them), move the bookmark with `jj bookmark set %s -r @-`, then run `ai-ws land %s`.", name, name, name, name))
+		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has uncommitted changes. Commit them (`jj describe`, then `jj new`) or discard them, then run `ai-ws land %s`.", name, name))
 		return ErrNotLanded
 	}
 	if err := r.Advance(name); errors.Is(err, ws.ErrOffLine) {
@@ -268,7 +268,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	}
 	if first {
 		l.notify(name, "up for review: "+pr.URL)
-		l.tell(name, fmt.Sprintf("Bookmark %s is up for review as %s. Stay on it until it merges: when told about review comments or failing checks, read them (gh pr view %d --comments, gh pr checks %d), fix them in this workspace, push with `jj git push -b %s`, and reply on the PR. End every PR comment you post with %s. Never merge it yourself.", name, pr.URL, pr.Number, pr.Number, name, Marker))
+		l.tell(name, fmt.Sprintf("%s is up for review as %s. Stay on it until it merges; review comments and failing checks will be sent to you here. Never merge it yourself.", name, pr.URL))
 	}
 	return nil
 }

@@ -263,7 +263,7 @@ func (r *returner) relaunch(w relaunch) (bool, error) {
 		}
 	}
 	bookmark := w.task.Label("bookmark")
-	err := r.repo.Relaunch(w.task.ID, bookmark, r.agent, "Work "+w.task.ID+". "+w.note)
+	err := r.repo.Relaunch(w.task.ID, bookmark, r.agent, ws.OpeningPrompt(w.task.ID, bookmark)+" "+w.note)
 	if errors.Is(err, ws.ErrNoBookmark) {
 		r.repo.Notify(bookmark, w.task.ID+" rejected, but bookmark "+bookmark+" is gone; no agent started", "request")
 		return false, w.mark()

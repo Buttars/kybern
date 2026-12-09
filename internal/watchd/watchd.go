@@ -199,8 +199,8 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		return err
 	}
 	if count, authors, latest := Activity(pr, inline, rec.SeenAt, rec.AgentLogin); count > 0 {
-		msg := fmt.Sprintf("PR %s has %d new review comment(s) from %s. Read them (gh pr view %d --comments; inline ones: gh api repos/{owner}/{repo}/pulls/%d/comments), address them in this workspace, push with `jj git push -b %s`, and reply on the PR, ending each reply with %s. Never merge it.",
-			pr.URL, count, strings.Join(authors, ", "), pr.Number, pr.Number, rec.Name, land.Marker)
+		msg := fmt.Sprintf("PR %s has %d new review comment(s) from %s: gh pr view %d --comments, and inline ones with gh api repos/{owner}/{repo}/pulls/%d/comments. Fix them here, push with `jj git push -b %s`, and answer on the PR with `ai-ws reply %d \"...\"`. Never merge it.",
+			pr.URL, count, strings.Join(authors, ", "), pr.Number, pr.Number, rec.Name, pr.Number)
 		if err := repo.Tell(rec.Name, msg); err != nil {
 			return err
 		}
@@ -329,8 +329,8 @@ func checkConflict(repo *ws.Repo, tasks td.TD, task td.Task, bookmark string) er
 		return fmt.Errorf("blocking %s: %w", task.ID, err)
 	}
 	repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
-	msg := fmt.Sprintf("Your base was rewritten and the rebase left commit %s conflicted in %s. %s is blocked until you resolve it: fix the conflicts in this workspace (jj new %s, edit the files, jj squash), then run `td unblock %s` and carry on.",
-		change, strings.Join(files, ", "), task.ID, change, task.ID)
+	msg := fmt.Sprintf("Your base was rewritten and the rebase left commit %s conflicted in %s. %s is blocked until you resolve it: fix the conflicts in this workspace (jj new %s, edit the files, jj squash), then run `td unblock %s && td start %s` and carry on.",
+		change, strings.Join(files, ", "), task.ID, change, task.ID, task.ID)
 	return repo.Tell(bookmark, msg)
 }
 

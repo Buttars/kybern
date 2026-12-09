@@ -100,7 +100,7 @@ func TestLaunchLabelsBeforeAgentAndScopesTab(t *testing.T) {
 			}
 		case strings.HasPrefix(s, "herdr agent prompt"):
 			order = append(order, "prompt")
-			if !strings.HasSuffix(s, "Work td-1.") {
+			if !strings.Contains(s, "Work td-1. Your bookmark is add-a-thing") {
 				t.Errorf("prompt = %q", s)
 			}
 		}
@@ -165,7 +165,7 @@ func TestLaunchNoWaitKeepsPromptForLateAgent(t *testing.T) {
 	if err := ws.Deliver(e.Store, repo.Herdr); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.Called("herdr", "agent prompt"); len(got) != 1 || !strings.HasSuffix(got[0], "Work td-1.") {
+	if got := e.Called("herdr", "agent prompt"); len(got) != 1 || !strings.Contains(got[0], "Work td-1. Your bookmark is") {
 		t.Fatalf("prompts = %v", got)
 	}
 }

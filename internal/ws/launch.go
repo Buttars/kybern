@@ -100,6 +100,13 @@ type Launch struct {
 	NoWait bool
 }
 
+// OpeningPrompt is an agent's first prompt. It names the bookmark because
+// the agent can't otherwise tell which one is its own, and says the bookmark
+// needs no moving: landing advances it over the agent's commits (Advance).
+func OpeningPrompt(task, bookmark string) string {
+	return "Work " + task + ". Your bookmark is " + bookmark + ": commit with `jj describe` then `jj new`; landing moves " + bookmark + " to your last commit."
+}
+
 // startable refuses a task that already has an agent, is past open, or is not
 // specified. hold is deliberately not checked: starting a task by hand is how
 // the user overrides it.
@@ -172,9 +179,9 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return name, err
 	}
 	if l.NoWait {
-		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: "Work " + task.ID + "."})
+		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: OpeningPrompt(task.ID, name)})
 	}
-	return name, r.prompt(name, "Work "+task.ID+".")
+	return name, r.prompt(name, OpeningPrompt(task.ID, name))
 }
 
 // agentAlive reports whether NAME's tab has an agent in it.
@@ -198,7 +205,7 @@ func (r *Repo) restart(tasks td.TD, task td.Task, name, agent string) error {
 			return err
 		}
 	}
-	err := r.Relaunch(task.ID, name, agent, "Work "+task.ID+".")
+	err := r.Relaunch(task.ID, name, agent, OpeningPrompt(task.ID, name))
 	if errors.Is(err, ErrNoBookmark) {
 		return fmt.Errorf("%s's agent is gone and so is its bookmark %s; remove the bookmark:%s label to start it afresh", task.ID, name, name)
 	}

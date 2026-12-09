@@ -236,7 +236,7 @@ func TestPickupLateAgentGetsItsPrompt(t *testing.T) {
 	if err := ws.Deliver(e.Store, e.Repo().Herdr); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.Called("herdr", "agent prompt"); len(got) != 1 || !strings.HasSuffix(got[0], "Work td-1.") {
+	if got := e.Called("herdr", "agent prompt"); len(got) != 1 || !strings.Contains(got[0], "Work td-1. Your bookmark is") {
 		t.Fatalf("prompts = %v", got)
 	}
 }

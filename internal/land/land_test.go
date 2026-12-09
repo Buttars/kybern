@@ -43,8 +43,8 @@ func TestPRKeepsAgentAndIsIdempotent(t *testing.T) {
 		t.Fatalf("tab closed: %v", got)
 	}
 	prompts := e.Called("herdr", "agent prompt")
-	if len(prompts) != 1 || !strings.Contains(prompts[0], "pull/1") || !strings.Contains(prompts[0], land.Marker) {
-		t.Fatalf("prompts = %v, want one with the PR link and reply marker", prompts)
+	if len(prompts) != 1 || !strings.Contains(prompts[0], "pull/1") {
+		t.Fatalf("prompts = %v, want one with the PR link", prompts)
 	}
 	rec, err := e.Store.LoadPR(e.Root, "w1")
 	if err != nil || rec == nil || rec.Number != 1 {
