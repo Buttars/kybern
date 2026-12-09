@@ -11,8 +11,9 @@ merge it. Kybern does everything in between. It starts sessions on specified
 tasks, gives each one a workspace and bookmark, stacks dependent work, returns
 rejections, validates the result and lands what is approved.
 
-It is built for one user first, and kept installable and configurable enough
-that others can run it.
+It is built for one user. It may be shared once it proves worth it, so it
+stays installable without Nix and configurable without editing code, but no
+work is done for other users before then.
 
 ## Principles
 
@@ -227,5 +228,4 @@ throughout.
 - **E. Installing without Nix.** Release binaries from CI and a README that a
   new user can follow end to end.
 - **Rename** the CLI from `ai-ws` to `kybern`, keeping `ai-ws` as an alias for
-  one release. The name itself is provisional: another project called Kybern
-  covers coding-agent harnesses.
+  one release.
