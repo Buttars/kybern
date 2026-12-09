@@ -37,7 +37,8 @@ const help = `td-review: read and land the work behind td tasks.
                             td monitor runs it (TD_GO_COMMAND)
   td-review --closed ID     td's TD_CLOSE_HOOK: once every task labelled with the
                             task's bookmark is closed, land it (ai-ws land), through
-                            watchd when it runs
+                            watchd when it runs; drop it instead when they are all
+                            plan tasks
 
 Tasks link to work through labels: bookmark:NAME, plus repo:<dir> when the bookmark
 lives in another repo under ~/Projects. In td monitor, d runs td-review on the

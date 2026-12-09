@@ -10,9 +10,10 @@ COMMANDS
                            most 30 characters, -2, -3 on collisions); the task gets
                            bookmark:NAME. Builds on BOOKMARK, or trunk(). Refused for a
                            task that is not open or lacks a description or acceptance
-                           criteria. Also refused, unless --force, for a task on hold,
-                           deferred past today, or with a dependency not in review or
-                           closed, and for an epic none of whose open children could
+                           criteria (a plan task needs no criteria). Also refused,
+                           unless --force, for a task on hold, deferred past today, or
+                           with a dependency not in review or closed (a plan task:
+                           not closed), and for an epic none of whose open children could
                            start (each child is listed with what stops it). A task whose
                            agent is gone gets a new one on its bookmark (and is
                            unblocked). --no-focus leaves focus where it is (W in td
@@ -99,6 +100,12 @@ AGENTS (agent:NAME label)
   the harness as it is; a named one that is missing is refused, as is more than one
   agent: label. ai-ws NAME, which has no task, starts the harness as it is. Validate
   sessions start in validate, or the harness as it is without settings for it.
+
+  A plan task is one whose agent is plan. Its plan is a Plan: comment on it, so it
+  needs a description but no acceptance criteria, and approving it drops its bookmark
+  and workspace instead of landing them (kept, with a notification, if they carry
+  commits). A task depending on it waits for approval, not review, and its opening
+  prompt names the plan tasks to read.
 
 SETUP, ON EACH MACHINE
   1. Switch to a configuration that includes the ai capability, then open a new shell
