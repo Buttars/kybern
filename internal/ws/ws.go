@@ -74,6 +74,31 @@ func (r *Repo) Clean(name string) (bool, error) {
 	return r.JJ.Has(jj.WorkingCopy(name) + " & empty()")
 }
 
+// ErrOffLine means a workspace holds commits that its bookmark can't reach by
+// moving forward, so landing the bookmark would leave them behind.
+var ErrOffLine = errors.New("workspace has commits that are not on its bookmark's line")
+
+// Advance moves bookmark NAME forward to the last commit in its workspace
+// when the agent committed past it: agents run `jj new` without moving the
+// bookmark, and landing only takes what the bookmark points at.
+func (r *Repo) Advance(name string) error {
+	if !r.exists(name) {
+		return nil
+	}
+	b := jj.Bookmark(name)
+	last := jj.WorkingCopy(name) + "-"
+	ahead, err := r.JJ.Has("(::(" + last + ") ~ ::(" + b + " | trunk())) ~ empty()")
+	if err != nil || !ahead {
+		return err
+	}
+	if onLine, err := r.JJ.Has(b + " & ::(" + last + ")"); err != nil {
+		return err
+	} else if !onLine {
+		return ErrOffLine
+	}
+	return r.JJ.BookmarkSet(name, last)
+}
+
 // ErrBusy means NAME's agent is mid-turn, so its files may be changing.
 var ErrBusy = errors.New("its agent is working")
 

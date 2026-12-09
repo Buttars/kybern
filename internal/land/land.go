@@ -113,6 +113,13 @@ func (l *Lander) Land(name string) error {
 		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has uncommitted changes. Commit them into %s (or discard them), move the bookmark with `jj bookmark set %s -r @-`, then run `ai-ws land %s`.", name, name, name, name))
 		return ErrNotLanded
 	}
+	if err := r.Advance(name); errors.Is(err, ws.ErrOffLine) {
+		l.ask(name, "not landed: its workspace has commits that are not on "+name)
+		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has commits that don't descend from %s, so landing would leave them out. Rebase them onto %s (`jj rebase -s <first commit> -d %s`), then run `ai-ws land %s`.", name, name, name, name, name))
+		return ErrNotLanded
+	} else if err != nil {
+		return err
+	}
 
 	parents, err := r.JJ.BookmarkNames("heads(::" + b + "- & bookmarks() ~ ::trunk())")
 	if err != nil {

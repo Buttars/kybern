@@ -142,7 +142,14 @@ func (rv Reviewer) ShowDiff(dir string, t Target) error {
 		return fmt.Errorf("no bookmark %s in %s", t.Bookmark, dir)
 	}
 	base := "fork_point(heads(::" + b + "- & (bookmarks() | root())))"
-	diff, err := rv.R.Run(run.Cmd{Dir: dir, Name: "jj", Args: []string{"diff", "--ignore-working-copy", "--git", "--from", base, "--to", b}})
+	// Commits the agent made past the bookmark land with it (ws.Advance), so
+	// they belong in the diff. Without a workspace the revset fails: no extra.
+	to := b
+	last := jj.WorkingCopy(t.Bookmark) + "-"
+	if ok, err := j.Has(b + " & ::(" + last + ")"); err == nil && ok {
+		to = last
+	}
+	diff, err := rv.R.Run(run.Cmd{Dir: dir, Name: "jj", Args: []string{"diff", "--ignore-working-copy", "--git", "--from", base, "--to", to}})
 	if err != nil {
 		return err
 	}

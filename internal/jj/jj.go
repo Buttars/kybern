@@ -241,6 +241,11 @@ func (j JJ) BookmarkCreate(name, rev string) error {
 	return j.show("bookmark", "create", name, "-r", rev)
 }
 
+// BookmarkSet moves bookmark name forward to rev; jj refuses a backwards move.
+func (j JJ) BookmarkSet(name, rev string) error {
+	return j.show("bookmark", "set", name, "-r", rev)
+}
+
 func (j JJ) BookmarkDelete(name string) error {
 	return j.show("bookmark", "delete", "exact:"+name)
 }

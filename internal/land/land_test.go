@@ -343,3 +343,39 @@ func TestOwnAccountTokenIsNotAnAgentAccount(t *testing.T) {
 		t.Fatalf("own PAT treated as an agent account (%q): your comments would be ignored", l.AgentLogin)
 	}
 }
+
+func TestCommitsPastTheBookmarkLandWithIt(t *testing.T) {
+	e := testrepo.New(t)
+	e.JJ("config", "set", "--repo", "ai-ws.land", "push")
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	// The agent's second commit: jj new without moving the bookmark.
+	e.Commit("w1", "more.txt", "two\n")
+	e.Tab("w1", "idle")
+
+	if err := lander(e).Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Log("master"); !slices.Equal(got, []string{"w1 more.txt"}) {
+		t.Fatalf("master = %v, want the agent's last commit", got)
+	}
+}
+
+func TestCommitsOffTheBookmarkRefused(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	// The agent starts over from trunk, leaving the bookmark behind.
+	e.Sh(e.WS("w1"), "jj", "new", "master")
+	e.Commit("w1", "other.txt", "x\n")
+	e.Tab("w1", "working")
+
+	if err := lander(e).Land("w1"); !errors.Is(err, land.ErrNotLanded) {
+		t.Fatalf("err = %v, want ErrNotLanded", err)
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("PR opened without the off-line commits")
+	}
+	msgs, _ := e.Store.Pending()
+	if len(msgs) != 1 || !strings.Contains(msgs[0].Text, "don't descend from w1") {
+		t.Fatalf("queued = %+v", msgs)
+	}
+}
