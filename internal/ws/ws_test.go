@@ -91,8 +91,8 @@ func TestDeliver(t *testing.T) {
 		t.Fatal(err)
 	}
 	prompts := e.Called("herdr", "agent prompt")
-	if len(prompts) != 1 || !strings.Contains(prompts[0], "first") {
-		t.Fatalf("prompts = %v, want only the idle agent's oldest message", prompts)
+	if len(prompts) != 1 || !strings.Contains(prompts[0], "first") || !strings.Contains(prompts[0], "second") {
+		t.Fatalf("prompts = %v, want one prompt with both of the idle agent's messages", prompts)
 	}
 	if n := e.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "for gone") {
 		t.Fatalf("notifications = %v, want the message for the missing agent", n)
@@ -102,7 +102,7 @@ func TestDeliver(t *testing.T) {
 	for _, m := range msgs {
 		left = append(left, m.Text)
 	}
-	if strings.Join(left, ",") != "for busy,second" {
+	if strings.Join(left, ",") != "for busy" {
 		t.Fatalf("still queued = %v", left)
 	}
 }

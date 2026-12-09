@@ -226,26 +226,44 @@ func (r *Repo) Tell(name, text string) error {
 // agent for gone: one starts some seconds after its tab opens.
 var AgentGrace = 10 * time.Minute
 
-// Deliver sends each agent its oldest queued message if it is idle. A message
-// whose tab is gone, or has had no agent for AgentGrace, goes to the user
-// instead.
+// Deliver sends each idle agent everything queued for it as one prompt, so
+// news found together costs it one turn. Messages whose tab is gone, or has
+// had no agent for AgentGrace, go to the user instead.
 func Deliver(store state.Store, h herdr.Herdr) error {
 	unlock, err := store.Lock("queue")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	msgs, err := store.Pending()
+	pending, err := store.Pending()
 	if err != nil {
 		return err
 	}
-	tried := map[string]bool{}
-	for _, m := range msgs {
+	var keys []string
+	queued := map[string][]state.Message{}
+	for _, m := range pending {
 		key := m.Repo + "\x00" + m.Name
-		if tried[key] {
-			continue
+		if queued[key] == nil {
+			keys = append(keys, key)
 		}
-		tried[key] = true
+		queued[key] = append(queued[key], m)
+	}
+	for _, key := range keys {
+		msgs := queued[key]
+		m := msgs[0]
+		texts := make([]string, len(msgs))
+		for i, q := range msgs {
+			texts[i] = q.Text
+		}
+		m.Text = strings.Join(texts, "\n\n")
+		done := func() error {
+			for _, q := range msgs {
+				if err := store.Done(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		repo := &Repo{Root: m.Repo, Name: filepath.Base(m.Repo), Herdr: h}
 		tab, err := h.TabID(repo.TabLabel(m.Name))
 		if err != nil {
@@ -262,7 +280,7 @@ func Deliver(store state.Store, h herdr.Herdr) error {
 				continue
 			}
 			repo.Notify(m.Name, "no agent to tell: "+m.Text, "request")
-			if err := store.Done(m); err != nil {
+			if err := done(); err != nil {
 				return err
 			}
 			continue
@@ -275,7 +293,7 @@ func Deliver(store state.Store, h herdr.Herdr) error {
 			fmt.Fprintf(os.Stderr, "ai-ws: prompting %s: %v\n", m.Name, err)
 			continue
 		}
-		if err := store.Done(m); err != nil {
+		if err := done(); err != nil {
 			return err
 		}
 	}
