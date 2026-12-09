@@ -19,6 +19,7 @@ import (
 	"github.com/Buttars/kybern/internal/herdr"
 	"github.com/Buttars/kybern/internal/jj"
 	"github.com/Buttars/kybern/internal/land"
+	"github.com/Buttars/kybern/internal/logx"
 	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
@@ -57,7 +58,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	var polled, checked time.Time
 	for {
 		if err := ws.Deliver(d.Store, herdr.Herdr{R: d.R}); err != nil {
-			fmt.Fprintln(os.Stderr, "watchd: delivering messages:", err)
+			warnf("delivering messages: %v", err)
 		}
 		d.LandQueued()
 		if time.Since(polled) >= d.Poll {
@@ -80,12 +81,12 @@ func (d *Daemon) Run(ctx context.Context) error {
 func (d *Daemon) PollAll() {
 	prs, err := d.Store.PRs()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchd: reading followed PRs:", err)
+		warnf("reading followed PRs: %v", err)
 		return
 	}
 	for _, rec := range prs {
 		if err := d.PollPR(rec); err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: %s %s: %v\n", rec.Repo, rec.Name, err)
+			warnf("%s %s: %v", rec.Repo, rec.Name, err)
 		}
 	}
 }
@@ -96,15 +97,15 @@ func (d *Daemon) PollAll() {
 func (d *Daemon) LandQueued() {
 	reqs, err := d.Store.QueuedLands()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchd: reading queued landings:", err)
+		warnf("reading queued landings: %v", err)
 		return
 	}
 	for _, req := range reqs {
 		if err := d.landQueued(req); err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: landing %s %s: %v\n", req.Repo, req.Name, err)
+			warnf("landing %s %s: %v", req.Repo, req.Name, err)
 		}
 		if err := d.Store.DoneLand(req); err != nil {
-			fmt.Fprintln(os.Stderr, "watchd: dropping queued landing:", err)
+			warnf("dropping queued landing: %v", err)
 		}
 	}
 }
@@ -129,7 +130,7 @@ func (d *Daemon) landQueued(req state.LandRequest) error {
 func (d *Daemon) PruneAll() {
 	roots, err := d.Store.Repos()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchd: reading repos:", err)
+		warnf("reading repos: %v", err)
 		return
 	}
 	for _, root := range roots {
@@ -144,7 +145,7 @@ func (d *Daemon) PruneAll() {
 			}
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: pruning %s: %v\n", root, err)
+			warnf("pruning %s: %v", root, err)
 		}
 	}
 }
@@ -214,33 +215,33 @@ func (d *Daemon) PollPR(rec state.PR) error {
 func (d *Daemon) CheckAgents() {
 	roots, err := d.Store.Repos()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchd: reading repos:", err)
+		warnf("reading repos: %v", err)
 		return
 	}
 	for _, root := range roots {
 		if _, err := os.Stat(root); err != nil {
 			if err := d.Store.DeleteRepo(root); err != nil {
-				fmt.Fprintf(os.Stderr, "watchd: forgetting %s: %v\n", root, err)
+				warnf("forgetting %s: %v", root, err)
 			}
 			continue
 		}
 		if err := d.CheckRepoAgents(root); err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: checking agents in %s: %v\n", root, err)
+			warnf("checking agents in %s: %v", root, err)
 			// A dead agent still counts until it is blocked, and herdr
 			// failing here would fail the launch after labelling the task.
 			continue
 		}
 		if err := d.ReturnRejected(root); err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: returning rejected tasks in %s: %v\n", root, err)
+			warnf("returning rejected tasks in %s: %v", root, err)
 		}
 		if err := d.Validate(root); err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: validating tasks in %s: %v\n", root, err)
+			warnf("validating tasks in %s: %v", root, err)
 		}
 		if err := d.ValidateEpics(root); err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: validating epics in %s: %v\n", root, err)
+			warnf("validating epics in %s: %v", root, err)
 		}
 		if err := d.PickupRepo(root); err != nil {
-			fmt.Fprintf(os.Stderr, "watchd: picking up tasks in %s: %v\n", root, err)
+			warnf("picking up tasks in %s: %v", root, err)
 		}
 	}
 }
@@ -370,4 +371,11 @@ func Activity(pr *gh.PR, inline []gh.InlineComment, seen string) (count int, aut
 	}
 	sort.Strings(authors)
 	return count, authors, latest
+}
+
+// warnf reports what watchd carries on past. The service's stderr goes to
+// the journal, which ai-ws log does not read, so it is logged as well.
+func warnf(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "watchd: "+format+"\n", args...)
+	logx.Printf(format, args...)
 }

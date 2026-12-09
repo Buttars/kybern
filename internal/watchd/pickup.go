@@ -3,7 +3,6 @@ package watchd
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +35,7 @@ func MaxAgents(repo *ws.Repo) (int, error) {
 func maxAgents(repo *ws.Repo) int {
 	n, err := MaxAgents(repo)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "watchd: %s: %v; using %d\n", repo.Root, err, DefaultMaxAgents)
+		warnf("%s: %v; using %d", repo.Root, err, DefaultMaxAgents)
 	}
 	return n
 }
@@ -120,7 +119,7 @@ func (d *Daemon) PickupRepo(root string) error {
 			return err
 		}
 		if skip != "" {
-			fmt.Fprintf(os.Stderr, "watchd: %s: skipping %s: %s\n", repo.Root, t.ID, skip)
+			warnf("%s: skipping %s: %s", repo.Root, t.ID, skip)
 			continue
 		}
 		// Eligible has just applied the checks Force skips, so repeating them
