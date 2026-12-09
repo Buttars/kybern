@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -15,6 +16,7 @@ import (
 
 	"ai-ws/internal/config"
 	"ai-ws/internal/land"
+	"ai-ws/internal/logx"
 	"ai-ws/internal/monitor"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
@@ -24,7 +26,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
 	os.Exit(2)
 }
 
@@ -37,10 +39,17 @@ func main() {
 		fmt.Print(help)
 		return
 	}
+	if args[0] == "log" {
+		showLog(args[1:])
+		return
+	}
+	logx.Open(state.Default().Root, "ai-ws")
 	if args[0] == "watchd" {
+		logx.Printf("watchd starting")
 		watch()
 		return
 	}
+	logRun(args)
 	cfg, err := config.Load()
 	if err != nil {
 		fail(err)
@@ -133,14 +142,17 @@ func main() {
 		err = repo.Create(args[0], os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), repo.AgentCommand(cfg, ws.DefaultAgent()))
 	}
 	if errors.Is(err, land.ErrNotLanded) {
+		logx.Printf("exit: not landed")
 		os.Exit(1)
 	}
 	if err != nil {
 		fail(err)
 	}
+	logx.Printf("ok")
 }
 
 func fail(err error) {
+	logx.Printf("error: %v", err)
 	fmt.Fprintln(os.Stderr, "ai-ws:", err)
 	monitor.Hold("ai-ws")
 	os.Exit(1)
@@ -206,4 +218,42 @@ func reply(r run.Runner, repo *ws.Repo, number, text string) error {
 	}
 	_, err := r.Run(run.Cmd{Dir: repo.Root, Name: "gh", Args: []string{"pr", "comment", number, "--body", text + "\n\n" + land.Marker}, Show: true})
 	return err
+}
+
+// logRun records an invocation, with what decides how hooks and agents
+// behave, so a failure that td monitor redrew over can still be read.
+func logRun(args []string) {
+	cwd, _ := os.Getwd()
+	logx.Printf("run %q in %s (TD_TASK=%q TD_MONITOR=%q)", args, cwd, os.Getenv("TD_TASK"), os.Getenv("TD_MONITOR"))
+}
+
+// showLog prints the debug log, then with -f keeps printing what is appended.
+func showLog(args []string) {
+	follow := len(args) == 1 && args[0] == "-f"
+	if len(args) > 1 || len(args) == 1 && !follow {
+		usage()
+	}
+	path := logx.Path(state.Default().Root)
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) && !follow {
+		fmt.Fprintln(os.Stderr, "ai-ws: nothing logged yet at", path)
+		return
+	}
+	for errors.Is(err, os.ErrNotExist) {
+		time.Sleep(time.Second)
+		f, err = os.Open(path)
+	}
+	if err != nil {
+		fail(err)
+	}
+	defer f.Close()
+	for {
+		if _, err := io.Copy(os.Stdout, f); err != nil {
+			fail(err)
+		}
+		if !follow {
+			return
+		}
+		time.Sleep(time.Second)
+	}
 }

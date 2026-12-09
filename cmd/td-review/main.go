@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 
 	"ai-ws/internal/config"
+	"ai-ws/internal/logx"
 	"ai-ws/internal/monitor"
 	"ai-ws/internal/review"
 	"ai-ws/internal/run"
@@ -53,6 +54,9 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	logx.Open(state.Default().Root, "td-review")
+	logx.Printf("run %q in %s (TD_MONITOR=%q)", os.Args[1:], cwd, os.Getenv("TD_MONITOR"))
+	defer logx.Printf("ok")
 	home, _ := os.UserHomeDir()
 	rv := review.Reviewer{
 		R:        run.Exec{},
@@ -139,6 +143,7 @@ func main() {
 }
 
 func fail(err error) {
+	logx.Printf("error: %v", err)
 	fmt.Fprintln(os.Stderr, "td-review:", err)
 	holdForMonitor()
 	os.Exit(1)

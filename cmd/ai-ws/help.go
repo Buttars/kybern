@@ -29,6 +29,9 @@ COMMANDS
                            whose PR merged; start following open PRs it finds. watchd
                            does the same on its own, except for deleted bookmarks
   ai-ws whoami             print the GitHub account this repo is handled as
+  ai-ws log [-f]           print the debug log (-f: keep following it): every ai-ws and
+                           td-review run with its outcome, notifications, and messages
+                           sent to agents
   ai-ws watchd             run the background service (normally started for you)
 
   td-review ID | td-review | td-review approve [--all] | td-review go [ID] | td-review --closed ID
@@ -106,4 +109,5 @@ FILES
   ~/.config/ai-ws/config.json   written by home-manager (agent token files)
   ~/.local/state/ai-ws/         followed PRs, waiting bookmarks, queued agent
                                 messages, locks, cached account lookups
+  ~/.local/state/ai-ws/ai-ws.log  the debug log (trimmed past 1 MB)
 `

@@ -12,6 +12,7 @@ import (
 
 	"ai-ws/internal/herdr"
 	"ai-ws/internal/jj"
+	"ai-ws/internal/logx"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
 )
@@ -56,6 +57,7 @@ func (r *Repo) exists(name string) bool {
 // Notify tells the user; sound is "done" for news, "request" when they need to act.
 func (r *Repo) Notify(name, body, sound string) {
 	title := "ai-ws: " + name
+	logx.Printf("notify %s: %s", title, body)
 	fmt.Fprintf(os.Stderr, "%s: %s\n", title, body)
 	r.Herdr.Notify(title, body, sound)
 }
@@ -216,6 +218,7 @@ func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 // agent is idle. A busy agent gets it from watchd once its turn ends; it may
 // be the very agent whose approval triggered this.
 func (r *Repo) Tell(name, text string) error {
+	logx.Printf("queued for %s-%s: %s", r.Name, name, text)
 	if err := r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: text}); err != nil {
 		return err
 	}
@@ -293,6 +296,7 @@ func Deliver(store state.Store, h herdr.Herdr) error {
 			fmt.Fprintf(os.Stderr, "ai-ws: prompting %s: %v\n", m.Name, err)
 			continue
 		}
+		logx.Printf("told %s-%s: %s", repo.Name, m.Name, m.Text)
 		if err := done(); err != nil {
 			return err
 		}
