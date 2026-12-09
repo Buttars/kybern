@@ -3,24 +3,31 @@ package main
 const help = `ai-ws: one jj workspace per coding agent, landed through td review.
 
 COMMANDS
-  ai-ws NAME               add workspace ../<repo>-NAME with bookmark NAME and open a
-                           herdr tab running the agent ($HERDR_AGENT, default claude)
   ai-ws task ID [--on BOOKMARK] [--no-focus]
-                           the same for td task ID: NAME is a slug of its title (at most
-                           30 characters, -2, -3 on collisions), the task gets
-                           bookmark:NAME, the agent runs with TD_TASK=ID and is told to
-                           work it; the work builds on BOOKMARK, or on trunk(). Refused
-                           when the task already has an agent (a bookmark: label), is not
-                           open, or lacks a description or acceptance criteria; hold is
-                           not checked. --no-focus leaves focus where it is (W in td
-                           monitor uses it)
-  ai-ws land NAME          rebase NAME onto trunk(), then open a PR and hand it to the
-                           agent, or push it as trunk when the repo sets ai-ws.land=push
+                           add workspace ../<repo>-NAME for td task ID and open a herdr
+                           tab running the agent ($HERDR_AGENT, default claude) with
+                           TD_TASK=ID, told to work it. NAME is a slug of the title (at
+                           most 30 characters, -2, -3 on collisions); the task gets
+                           bookmark:NAME. Builds on BOOKMARK, or trunk(). Refused for a
+                           task that is not open or lacks a description or acceptance
+                           criteria; hold is not checked. A task whose agent is gone gets
+                           a new one on its bookmark (and is unblocked). --no-focus leaves
+                           focus where it is (W in td monitor uses it)
+  ai-ws NAME               the same without a task: workspace and bookmark NAME on the
+                           current change's parent, no label, no prompt
+  ai-ws land NAME          move NAME forward over commits its agent made past it, rebase
+                           it onto trunk(), then open a PR and hand it to the agent, or
+                           push it as trunk when the repo sets ai-ws.land=push. Waits
+                           while a bookmark below it is not on trunk yet
   ai-ws done NAME          remove the workspace and close its tab (refused while it has
                            uncommitted changes)
   ai-ws tell NAME MESSAGE  prompt the agent in NAME's tab once it is idle
+  ai-ws reply PR MESSAGE   comment on PR as the caller, ending with the marker that tells
+                           watchd an agent wrote it
+  ai-ws pickup on|off      let watchd start agents on this repo's tasks, or stop it
   ai-ws prune              remove workspaces whose bookmark reached trunk, was deleted, or
-                           whose PR merged; start following open PRs it finds
+                           whose PR merged; start following open PRs it finds. watchd
+                           does the same on its own, except for deleted bookmarks
   ai-ws whoami             print the GitHub account this repo is handled as
   ai-ws watchd             run the background service (normally started for you)
 
@@ -31,12 +38,17 @@ HOW IT FITS TOGETHER
   A td task carries bookmark:NAME (and repo:<dir> when the bookmark lives in another
   repo under ~/Projects). Press d in td monitor, or run td-review ID, to read the
   bookmark's diff; press o to jump to the agent working on it. Closing the last task
-  with that label lands the bookmark. In PR mode the agent stays until the PR merges:
-  watchd relays review comments and failing checks to it, and removes the workspace and
-  tab after the merge. Stacked bookmarks wait for the one below to reach trunk, then
-  land on their own.
+  with that label lands the bookmark: watchd does it within seconds, so td approve
+  returns at once. In PR mode the agent stays until the PR merges: watchd relays review
+  comments and failing checks to it, and removes the workspace and tab after the merge.
+  Stacked bookmarks wait for the one below to reach trunk, then land on their own once
+  their tasks are closed.
 
-UNATTENDED PICKUP (repos that set ai-ws.pickup = true)
+  In every repo ai-ws knows, watchd also returns a rejected task's review comments to
+  its agent, and blocks a task whose agent is gone ("agent gone") or whose stacked
+  bookmark a rebase left conflicted (naming the files). ai-ws task ID restarts it.
+
+UNATTENDED PICKUP (ai-ws pickup on)
   watchd starts agents with ai-ws task on tasks that can be picked up: open, specified
   (a description and acceptance criteria), without the hold or needs-info label, not
   deferred, without a bookmark: label, and with every dependency in review or closed.
@@ -46,10 +58,7 @@ UNATTENDED PICKUP (repos that set ai-ws.pickup = true)
     the missing field; the label comes off once the field is filled in.
   - hold keeps a specified task from starting until you remove the label; td defer
     parks it until a date.
-  - A rejected task goes back to its agent with the review comments (ai-ws tell), or to
-    a new agent on the same bookmark when its tab was pruned.
-  - A task whose agent or tab is gone is blocked "agent gone"; a stacked bookmark left
-    conflicted by a rebase blocks its task, naming the files.
+  - A rejected task whose agent is gone gets a new agent on the same bookmark.
 
 SETUP, ON EACH MACHINE
   1. Switch to a configuration that includes the ai capability, then open a new shell
@@ -61,13 +70,20 @@ SETUP, ON EACH MACHINE
 
 PER-REPO SETTINGS (jj config set --repo KEY VALUE)
   ai-ws.land = push        push to trunk instead of opening a PR (default: pr)
-  ai-ws.pickup = true      let watchd start agents on tasks on its own (default: off)
-  ai-ws.max-agents = N     most agents watchd keeps running for the repo's tasks
-                           (default 2); blocked and in-review tasks don't count
+  ai-ws.pickup = true      let watchd start agents on tasks on its own (default: off);
+                           set it with ai-ws pickup on, which also registers the repo
+  ai-ws.max-agents = N     most agents watchd keeps working on the repo's tasks
+                           (default 2); agents waiting on a blocked or in-review task
+                           stay open but don't count
   ai-ws.github-login = L   handle the repo as GitHub account L. Otherwise the account
                            comes from jj's user.email when it is a GitHub noreply address
                            (ID+LOGIN@users.noreply.github.com), else from the account the
                            push remote's SSH key belongs to.
+
+WATCHD INTERVALS (environment of the service)
+  AI_WS_CHECK_INTERVAL     seconds between task and agent checks: pickup, rejections,
+                           dead agents, conflicts (default 30)
+  AI_WS_WATCH_INTERVAL     seconds between GitHub polls and prunes (default 120)
 
 AGENT GITHUB ACCOUNT (optional)
   By default agents use your gh login, so on GitHub their replies look like yours.

@@ -2,8 +2,9 @@
 //
 //	td-review ID              open that task's bookmark in diffnav
 //	td-review                 pick from the bookmarks of in-review tasks
-//	td-review approve [--all] approve in-review tasks of the current workspace's bookmark
-//	                          (fzf pick, or all); other flags go to `td approve`
+//	td-review approve [--all] approve in-review tasks of the current workspace's bookmark,
+//	                          or of any bookmark outside one (fzf pick, or all); other
+//	                          flags go to `td approve`
 //	td-review go [ID]         focus the herdr tab of the agent working on that task
 //	                          (or pick among open tasks)
 //	td-review --closed ID     TD_CLOSE_HOOK: land the bookmark once all its tasks are closed
@@ -28,12 +29,14 @@ const help = `td-review: read and land the work behind td tasks.
                             the diff starts at the nearest bookmark below)
   td-review                 pick among the bookmarks of in-review tasks
   td-review approve [--all] approve in-review tasks of the current workspace's bookmark
-                            (pick with fzf, or all); other flags go to td approve
+                            (pick with fzf, or all); outside a workspace, pick among
+                            every bookmark's. Other flags go to td approve
   td-review go [ID]         jump to the herdr tab of the agent working on the task
                             (without ID, pick among open tasks with a bookmark); o in
                             td monitor runs it (TD_GO_COMMAND)
   td-review --closed ID     td's TD_CLOSE_HOOK: once every task labelled with the
-                            task's bookmark is closed, land it (ai-ws land)
+                            task's bookmark is closed, land it (ai-ws land), through
+                            watchd when it runs
 
 Tasks link to work through labels: bookmark:NAME, plus repo:<dir> when the bookmark
 lives in another repo under ~/Projects. In td monitor, d runs td-review on the

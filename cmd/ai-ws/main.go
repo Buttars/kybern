@@ -1,21 +1,5 @@
-// ai-ws gives each parallel agent session its own jj workspace.
-//
-//	ai-ws NAME               add workspace ../<repo>-NAME with bookmark NAME and open a herdr tab
-//	                         running the agent there
-//	ai-ws task ID [--on BOOKMARK] [--no-focus]
-//	                         open a workspace named after td task ID, label the task bookmark:NAME and
-//	                         start an agent on it (TD_TASK set), built on BOOKMARK or trunk(); refused
-//	                         for a task with an agent, not open, or missing description or acceptance
-//	ai-ws done NAME          remove the workspace (refused while it has uncommitted changes) and close its tab
-//	ai-ws land NAME          rebase NAME onto trunk; open a PR and hand it to the agent, or push to trunk
-//	                         when ai-ws.land = push
-//	ai-ws tell NAME MESSAGE  prompt the agent in NAME's tab once it is idle
-//	ai-ws prune              remove workspaces whose bookmark reached trunk, was deleted, or whose PR
-//	                         merged; start following open PRs
-//	ai-ws watchd             deliver queued agent messages and follow open PRs until they merge
-//	                         (one instance; AI_WS_WATCH_INTERVAL sets the PR poll in seconds, default 300)
-//	ai-ws whoami             print the GitHub account this repo is handled as (from jj's
-//	                         ai-ws.github-login, a noreply user.email, or the push remote's SSH key)
+// ai-ws gives each parallel agent session its own jj workspace. Commands and
+// configuration: help.go (ai-ws --help).
 package main
 
 import (
