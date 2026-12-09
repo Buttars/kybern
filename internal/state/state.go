@@ -366,3 +366,60 @@ func (s Store) CachedLogin(key string) string {
 func (s Store) CacheLogin(key, login string) error {
 	return s.write(s.accountPath(key), Account{Key: key, Login: login})
 }
+
+// Held reports whether another process holds lock key right now, as watchd
+// holds "watchd" for as long as it runs.
+func (s Store) Held(key string) bool {
+	unlock, ok, err := s.TryLock(key)
+	if err != nil {
+		return false
+	}
+	if ok {
+		unlock()
+	}
+	return !ok
+}
+
+// LandRequest is a bookmark queued for watchd to land.
+type LandRequest struct {
+	Repo string `json:"repo"` // default workspace root
+	Name string `json:"name"`
+}
+
+func (s Store) landPath(repo, name string) string {
+	return s.path("lands", filepath.Base(repo), name+".json")
+}
+
+func (s Store) QueueLand(repo, name string) error {
+	return s.write(s.landPath(repo, name), LandRequest{Repo: repo, Name: name})
+}
+
+func (s Store) DoneLand(r LandRequest) error {
+	return ignoreMissing(os.Remove(s.landPath(r.Repo, r.Name)))
+}
+
+// QueuedLands lists every queued landing across repos.
+func (s Store) QueuedLands() ([]LandRequest, error) {
+	repos, err := os.ReadDir(s.path("lands"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []LandRequest
+	for _, r := range repos {
+		files, err := s.list(s.path("lands", r.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			var req LandRequest
+			if _, err := s.read(f, &req); err != nil {
+				return nil, err
+			}
+			out = append(out, req)
+		}
+	}
+	return out, nil
+}

@@ -293,3 +293,20 @@ func TestFollowsPRAfterWorkspaceGone(t *testing.T) {
 		t.Fatal("merge not handled")
 	}
 }
+
+func TestLandsQueuedBookmarks(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+	if err := e.Store.QueueLand(e.Root, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	d := &watchd.Daemon{R: e.Runner(), Store: e.Store}
+	d.LandQueued()
+	if len(e.PRs) != 1 {
+		t.Fatalf("PRs = %d, want the queued bookmark landed", len(e.PRs))
+	}
+	if reqs, _ := e.Store.QueuedLands(); len(reqs) != 0 {
+		t.Fatalf("still queued: %+v", reqs)
+	}
+}

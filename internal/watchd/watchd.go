@@ -50,6 +50,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		if err := ws.Deliver(d.Store, herdr.Herdr{R: d.R}); err != nil {
 			fmt.Fprintln(os.Stderr, "watchd: delivering messages:", err)
 		}
+		d.LandQueued()
 		if time.Since(polled) >= d.Poll {
 			d.PollAll()
 			d.CheckAgents()
@@ -74,6 +75,44 @@ func (d *Daemon) PollAll() {
 			fmt.Fprintf(os.Stderr, "watchd: %s %s: %v\n", rec.Repo, rec.Name, err)
 		}
 	}
+}
+
+// LandQueued lands the bookmarks td-review queued as their last task closed,
+// so `td approve` doesn't wait on a fetch, rebase, push and PR. Each request
+// is tried once: Land reports its own failures with the command to retry.
+func (d *Daemon) LandQueued() {
+	reqs, err := d.Store.QueuedLands()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "watchd: reading queued landings:", err)
+		return
+	}
+	for _, req := range reqs {
+		if err := d.landQueued(req); err != nil {
+			fmt.Fprintf(os.Stderr, "watchd: landing %s %s: %v\n", req.Repo, req.Name, err)
+		}
+		if err := d.Store.DoneLand(req); err != nil {
+			fmt.Fprintln(os.Stderr, "watchd: dropping queued landing:", err)
+		}
+	}
+}
+
+func (d *Daemon) landQueued(req state.LandRequest) error {
+	repo, err := ws.Open(d.R, d.Store, req.Repo)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	l, err := land.New(d.R, repo, "", cfg)
+	if err == nil {
+		err = l.Land(req.Name)
+	}
+	if err != nil && !errors.Is(err, land.ErrNotLanded) {
+		repo.Notify(req.Name, "not landed: "+err.Error()+"; run 'ai-ws land "+req.Name+"' to retry", "request")
+	}
+	return nil
 }
 
 // PollPR checks one followed PR. Errors leave it followed, to retry next poll.

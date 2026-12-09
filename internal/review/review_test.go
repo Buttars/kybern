@@ -90,7 +90,7 @@ func TestClosedLandsWhenLastTaskCloses(t *testing.T) {
 	rv := Reviewer{R: e.Runner(), Store: e.Store, Projects: t.TempDir(), TD: td.TD{R: e.Runner(), Dir: e.Root}}
 
 	for _, id := range []string{"td-x", "td-a"} {
-		if err := rv.Closed(e.Root, id); err != nil {
+		if _, err := rv.Closed(e.Root, id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,7 +99,7 @@ func TestClosedLandsWhenLastTaskCloses(t *testing.T) {
 	}
 	// td-c belongs to the same bookmark name in another repo, so it does not count.
 	e.Tasks[1].Status = "closed"
-	if err := rv.Closed(e.Root, "td-b"); err != nil {
+	if _, err := rv.Closed(e.Root, "td-b"); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.PRs) != 1 {
@@ -112,5 +112,28 @@ func TestClosedLandsWhenLastTaskCloses(t *testing.T) {
 		if c.Name == "gh" && c.Args[0] == "pr" && !slices.Contains(c.Env, "GH_TOKEN=tok-me") {
 			t.Fatalf("%s ran without the repo account's token (env %v)", c, c.Env)
 		}
+	}
+}
+
+func TestClosedLeavesLandingToWatchd(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tasks = []td.Task{{ID: "td-a", Status: "closed", Labels: []string{"bookmark:w1"}}}
+	rv := Reviewer{R: e.Runner(), Store: e.Store, Projects: t.TempDir(), TD: td.TD{R: e.Runner(), Dir: e.Root}}
+	unlock, ok, err := e.Store.TryLock("watchd")
+	if err != nil || !ok {
+		t.Fatal("taking watchd's lock:", err)
+	}
+	defer unlock()
+
+	landed, err := rv.Closed(e.Root, "td-a")
+	if err != nil || landed {
+		t.Fatalf("landed = %v, err = %v; want it left to watchd", landed, err)
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("landed in the hook while watchd runs")
+	}
+	if reqs, _ := e.Store.QueuedLands(); len(reqs) != 1 || reqs[0].Name != "w1" {
+		t.Fatalf("queued = %+v", reqs)
 	}
 }

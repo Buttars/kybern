@@ -70,10 +70,14 @@ func main() {
 		if len(args) != 2 {
 			usage()
 		}
-		if err := rv.Closed(cwd, args[1]); err != nil {
+		landed, err := rv.Closed(cwd, args[1])
+		if err != nil {
 			fail(err)
 		}
-		holdForMonitor()
+		// Landing here printed its outcome, which td monitor would redraw over.
+		if landed {
+			holdForMonitor()
+		}
 		return
 	case len(args) > 0 && args[0] == "approve":
 		all := len(args) > 1 && args[1] == "--all"

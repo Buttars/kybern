@@ -210,19 +210,20 @@ func (rv Reviewer) Approve(cwd string, all bool, flags []string) error {
 }
 
 // Closed is TD_CLOSE_HOOK: once every task labelled with the closed task's
-// bookmark is closed, land the bookmark.
-func (rv Reviewer) Closed(cwd, id string) error {
+// bookmark is closed, land the bookmark. watchd lands it when it runs, so
+// the approval returns at once; otherwise it lands here, and landed says so.
+func (rv Reviewer) Closed(cwd, id string) (landed bool, err error) {
 	task, err := rv.TD.Show(id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	t := targetOf(task)
 	if t.Bookmark == "" {
-		return nil
+		return false, nil
 	}
 	tasks, err := rv.TD.WithLabel("bookmark:" + t.Bookmark)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var pending []string
 	for _, other := range tasks {
@@ -232,25 +233,29 @@ func (rv Reviewer) Closed(cwd, id string) error {
 	}
 	if len(pending) > 0 {
 		fmt.Printf("td-review: %s lands once these are closed too: %s\n", t.Bookmark, strings.Join(pending, ", "))
-		return nil
+		return false, nil
 	}
 	dir, err := t.Dir(rv.Projects, cwd)
 	if err != nil {
-		return err
+		return false, err
 	}
 	repo, err := ws.Open(rv.R, rv.Store, dir)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if rv.Store.Held("watchd") {
+		fmt.Printf("td-review: watchd is landing %s\n", t.Bookmark)
+		return false, rv.Store.QueueLand(repo.Root, t.Bookmark)
 	}
 	l, err := land.New(rv.R, repo, "", rv.Config)
 	if err != nil {
-		return err
+		return true, err
 	}
 	err = l.Land(t.Bookmark)
 	if errors.Is(err, land.ErrNotLanded) {
 		err = nil
 	}
-	return err
+	return true, err
 }
 
 // fzf returns the lines the user picked; none when they cancelled.
