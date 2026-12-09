@@ -220,12 +220,31 @@ func (j JJ) Trunk() (bookmark, remote string, err error) {
 	if err != nil {
 		return "", "", err
 	}
+	var found [][]string
 	for _, l := range lines(out) {
 		if f := strings.Fields(l); len(f) == 2 {
+			found = append(found, f)
+		}
+	}
+	if len(found) == 0 {
+		return "", "", fmt.Errorf("trunk() has no remote bookmark")
+	}
+	// A bookmark whose PR was fast-forward merged sits on trunk() too, and may
+	// sort ahead of trunk's own; picking it would land onto the merged bookmark.
+	alias := j.Config(`revset-aliases."trunk()"`)
+	for _, f := range found {
+		if alias == f[0]+"@"+f[1] {
 			return f[0], f[1], nil
 		}
 	}
-	return "", "", fmt.Errorf("trunk() has no remote bookmark")
+	for _, name := range []string{"main", "master", "trunk"} {
+		for _, f := range found {
+			if f[0] == name {
+				return f[0], f[1], nil
+			}
+		}
+	}
+	return found[0][0], found[0][1], nil
 }
 
 // Config returns a jj config value, or "" when unset.
