@@ -1,6 +1,7 @@
 package review
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,7 +79,7 @@ func TestShowDiffNonEmptyBookmark(t *testing.T) {
 	}
 }
 
-func TestClosedLandsWhenLastTaskCloses(t *testing.T) {
+func TestClosedQueuesWhenLastTaskCloses(t *testing.T) {
 	e := testrepo.New(t)
 	e.Workspace("w1", "master", "w1.txt", "one\n")
 	e.Tab("w1", "idle")
@@ -89,31 +90,79 @@ func TestClosedLandsWhenLastTaskCloses(t *testing.T) {
 		{ID: "td-x", Status: "closed"},
 	}
 	rv := Reviewer{R: e.Runner(), Store: e.Store, Projects: t.TempDir(), TD: td.TD{R: e.Runner(), Dir: e.Root}}
+	holdWatchd(t, e)
 
 	for _, id := range []string{"td-x", "td-a"} {
 		if _, err := rv.Closed(e.Root, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(e.PRs) != 0 {
-		t.Fatal("landed while td-b was still open")
+	if reqs, _ := e.Store.QueuedLands(); len(reqs) != 0 {
+		t.Fatalf("queued %+v while td-b was still open", reqs)
 	}
 	// td-c belongs to the same bookmark name in another repo, so it does not count.
 	e.Tasks[1].Status = "closed"
-	if _, err := rv.Closed(e.Root, "td-b"); err != nil {
+	stopped, err := rv.Closed(e.Root, "td-b")
+	if err != nil || stopped {
+		t.Fatalf("stopped = %v, err = %v; want it left to the running watchd", stopped, err)
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("landed in the hook")
+	}
+	if reqs, _ := e.Store.QueuedLands(); len(reqs) != 1 || reqs[0].Name != "w1" {
+		t.Fatalf("queued = %+v, want w1", reqs)
+	}
+}
+
+func TestClosedWithoutWatchdQueuesAndSaysHowToStartIt(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tasks = []td.Task{{ID: "td-a", Status: "closed", Labels: []string{"bookmark:w1"}}}
+	rv := Reviewer{R: e.Runner(), Store: e.Store, Projects: t.TempDir(), TD: td.TD{R: e.Runner(), Dir: e.Root}}
+
+	var stopped bool
+	stderr := captureStderr(t, func() {
+		var err error
+		if stopped, err = rv.Closed(e.Root, "td-a"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !stopped {
+		t.Fatal("stopped = false with watchd not running")
+	}
+	if len(e.PRs) != 0 {
+		t.Fatal("landed in the hook without watchd")
+	}
+	if reqs, _ := e.Store.QueuedLands(); len(reqs) != 1 || reqs[0].Name != "w1" {
+		t.Fatalf("queued = %+v, want w1 for watchd to land once it starts", reqs)
+	}
+	if !strings.Contains(stderr, "watchd is not running") || !strings.Contains(stderr, StartWatchd) {
+		t.Fatalf("stderr = %q, want it to say watchd is not running and how to start it", stderr)
+	}
+}
+
+func holdWatchd(t *testing.T, e *testrepo.Env) {
+	t.Helper()
+	unlock, ok, err := e.Store.TryLock("watchd")
+	if err != nil || !ok {
+		t.Fatal("taking watchd's lock:", err)
+	}
+	t.Cleanup(unlock)
+}
+
+func captureStderr(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(e.PRs) != 1 {
-		t.Fatalf("PRs = %d, want the bookmark landed", len(e.PRs))
-	}
-	if rec, _ := e.Store.LoadPR(e.Root, "w1"); rec == nil || rec.Login != "me" {
-		t.Fatalf("PR record = %+v, want it handled as the repo's account", rec)
-	}
-	for _, c := range e.Calls {
-		if c.Name == "gh" && c.Args[0] == "pr" && !slices.Contains(c.Env, "GH_TOKEN=tok-me") {
-			t.Fatalf("%s ran without the repo account's token (env %v)", c, c.Env)
-		}
-	}
+	old := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = old }()
+	f()
+	w.Close()
+	out, _ := io.ReadAll(r)
+	return string(out)
 }
 
 // planWorkspace adds workspace name on master with bookmark name on its empty
@@ -177,29 +226,6 @@ func TestClosedKeepsPlanWithCommits(t *testing.T) {
 	}
 	if got := e.Called("herdr", "notification"); len(got) != 1 || !strings.Contains(got[0], "1 commit(s)") {
 		t.Fatalf("notifications = %v, want one asking about the commit", got)
-	}
-}
-
-func TestClosedLeavesLandingToWatchd(t *testing.T) {
-	e := testrepo.New(t)
-	e.Workspace("w1", "master", "w1.txt", "one\n")
-	e.Tasks = []td.Task{{ID: "td-a", Status: "closed", Labels: []string{"bookmark:w1"}}}
-	rv := Reviewer{R: e.Runner(), Store: e.Store, Projects: t.TempDir(), TD: td.TD{R: e.Runner(), Dir: e.Root}}
-	unlock, ok, err := e.Store.TryLock("watchd")
-	if err != nil || !ok {
-		t.Fatal("taking watchd's lock:", err)
-	}
-	defer unlock()
-
-	landed, err := rv.Closed(e.Root, "td-a")
-	if err != nil || landed {
-		t.Fatalf("landed = %v, err = %v; want it left to watchd", landed, err)
-	}
-	if len(e.PRs) != 0 {
-		t.Fatal("landed in the hook while watchd runs")
-	}
-	if reqs, _ := e.Store.QueuedLands(); len(reqs) != 1 || reqs[0].Name != "w1" {
-		t.Fatalf("queued = %+v", reqs)
 	}
 }
 

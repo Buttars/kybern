@@ -18,10 +18,12 @@ COMMANDS
                            agent is gone gets a new one on its bookmark (and is
                            unblocked). --no-focus leaves focus where it is (W in td
                            monitor uses it)
-  ai-ws land NAME          move NAME forward over commits its agent made past it, rebase
-                           it onto trunk(), then open a PR and hand it to the agent, or
-                           push it as trunk when the repo sets ai-ws.land=push. Waits
-                           while a bookmark below it is not on trunk yet
+  ai-ws land NAME          recovery: retry landing NAME after a refusal that names this
+                           command (approval queues it for watchd otherwise). Moves NAME
+                           forward over commits its agent made past it, rebases it onto
+                           trunk(), then opens a PR and hands it to the agent, or pushes
+                           it as trunk when the repo sets ai-ws.land=push. Waits while a
+                           bookmark below it is not on trunk yet
   ai-ws done NAME          remove the workspace and close its tab (refused while it has
                            uncommitted changes)
   ai-ws validate pass|fail ID VERDICT
@@ -70,10 +72,11 @@ HOW IT FITS TOGETHER
   A td task carries bookmark:NAME (and repo:<dir> when the bookmark lives in another
   repo under ~/Projects). Press d in td monitor, or run td-review ID, to read the
   bookmark's diff; press o to jump to the agent working on it. Closing the last task
-  with that label lands the bookmark: watchd does it within seconds, so td approve
-  returns at once. In PR mode the agent stays until the PR merges: watchd relays review
-  comments and failing checks to it. After the merge (or a push to trunk), the workspace
-  and tab go at once; the agent's handoff is the record of what it did.
+  with that label queues the bookmark, and watchd lands it within seconds; watchd is the
+  only landing path, so td approve warns when it is not running. In PR mode the agent
+  stays until the PR merges: watchd relays review comments and failing checks to it.
+  After the merge (or a push to trunk), the workspace and tab go at once; the agent's
+  handoff is the record of what it did.
   Stacked bookmarks wait for the one below to reach trunk, then land on their own once
   their tasks are closed.
 

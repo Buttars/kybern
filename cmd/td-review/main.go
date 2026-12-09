@@ -7,7 +7,7 @@
 //	                          flags go to `td approve`
 //	td-review go [ID]         focus the herdr tab of the agent working on that task
 //	                          (or pick among open tasks)
-//	td-review --closed ID     TD_CLOSE_HOOK: land the bookmark once all its tasks are closed
+//	td-review --closed ID     TD_CLOSE_HOOK: queue the bookmark for watchd once all its tasks are closed
 package main
 
 import (
@@ -35,9 +35,9 @@ const help = `td-review: read and land the work behind td tasks.
                             (without ID, pick among open tasks with a bookmark); o in
                             td monitor runs it (TD_GO_COMMAND)
   td-review --closed ID     td's TD_CLOSE_HOOK: once every task labelled with the
-                            task's bookmark is closed, land it (ai-ws land), through
-                            watchd when it runs; drop it instead when they are all
-                            plan tasks
+                            task's bookmark is closed, queue it for watchd to land
+                            (warning when watchd is not running); drop it instead
+                            when they are all plan tasks
 
 Tasks link to work through labels: bookmark:NAME, plus repo:<dir> when the bookmark
 lives in another repo under ~/Projects. In td monitor, d runs td-review on the
@@ -74,12 +74,11 @@ func main() {
 		if len(args) != 2 {
 			usage()
 		}
-		landed, err := rv.Closed(cwd, args[1])
+		stopped, err := rv.Closed(cwd, args[1])
 		if err != nil {
 			fail(err)
 		}
-		// Landing here printed its outcome, which td monitor would redraw over.
-		if landed {
+		if stopped {
 			holdForMonitor()
 		}
 		return

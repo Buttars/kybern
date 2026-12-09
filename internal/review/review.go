@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/Buttars/kybern/internal/jj"
-	"github.com/Buttars/kybern/internal/land"
 	"github.com/Buttars/kybern/internal/pickup"
 	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/state"
@@ -217,10 +216,11 @@ func (rv Reviewer) Approve(cwd string, all bool, flags []string) error {
 }
 
 // Closed is TD_CLOSE_HOOK: once every task labelled with the closed task's
-// bookmark is closed, land the bookmark, or drop it when those are all plan
-// tasks (ws.DropPlan). watchd lands it when it runs, so
-// the approval returns at once; otherwise it lands here, and landed says so.
-func (rv Reviewer) Closed(cwd, id string) (landed bool, err error) {
+// bookmark is closed, queue the bookmark for watchd to land, or drop it when
+// those are all plan tasks (ws.DropPlan). It never lands: watchd is the only
+// landing path. stopped reports that watchd is not running, which it has
+// printed along with how to start it.
+func (rv Reviewer) Closed(cwd, id string) (stopped bool, err error) {
 	task, err := rv.TD.Show(id)
 	if err != nil {
 		return false, err
@@ -259,20 +259,19 @@ func (rv Reviewer) Closed(cwd, id string) (landed bool, err error) {
 	if plans {
 		return false, repo.DropPlan(t.Bookmark)
 	}
-	if rv.Store.Held("watchd") {
-		fmt.Printf("td-review: watchd is landing %s\n", t.Bookmark)
-		return false, rv.Store.QueueLand(repo.Root, t.Bookmark)
+	if err := rv.Store.QueueLand(repo.Root, t.Bookmark); err != nil {
+		return false, err
 	}
-	l, err := land.New(rv.R, repo, "")
-	if err != nil {
-		return true, err
+	if !rv.Store.Held("watchd") {
+		fmt.Fprintf(os.Stderr, "td-review: %s is queued, but watchd is not running, so it will not land until watchd starts: %s\n", t.Bookmark, StartWatchd)
+		return true, nil
 	}
-	err = l.Land(t.Bookmark)
-	if errors.Is(err, land.ErrNotLanded) {
-		err = nil
-	}
-	return true, err
+	fmt.Printf("td-review: watchd is landing %s\n", t.Bookmark)
+	return false, nil
 }
+
+// StartWatchd is how to start watchd, as its user service or by hand.
+const StartWatchd = "systemctl --user start ai-ws-watchd (or run ai-ws watchd)"
 
 // fzf returns the lines the user picked; none when they cancelled.
 func fzf(lines []string, args ...string) ([]string, error) {
