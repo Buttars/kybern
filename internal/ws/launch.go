@@ -174,6 +174,9 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return name, err
 	}
+	if err := r.allowEnv(dir); err != nil {
+		return name, err
+	}
 	label := r.TabLabel(name)
 	if err := r.Herdr.OpenAgentTab(l.HerdrWorkspace, dir, label, l.Agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
 		return name, err
@@ -227,6 +230,9 @@ func (r *Repo) Relaunch(task, name, agent, text string) error {
 	dir := r.Dir(name)
 	if !r.exists(name) {
 		if err := r.JJ.WorkspaceAdd(name, dir, jj.Bookmark(name)); err != nil {
+			return err
+		}
+		if err := r.allowEnv(dir); err != nil {
 			return err
 		}
 	}

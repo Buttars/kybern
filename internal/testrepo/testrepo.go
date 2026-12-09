@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -59,6 +60,8 @@ type Env struct {
 	LateAgents bool
 	// Fail makes any command whose String() contains a key fail.
 	Fail map[string]bool
+	// Missing makes a fake program (direnv, devenv) fail as not installed.
+	Missing map[string]bool
 }
 
 func New(t testing.TB) *Env {
@@ -72,12 +75,13 @@ func New(t testing.TB) *Env {
 	t.Setenv("JJ_CONFIG", cfg)
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	e := &Env{
-		t:      t,
-		Base:   filepath.Join(tmp, "src"),
-		Store:  state.Store{Root: filepath.Join(tmp, "state")},
-		Agents: map[string]string{},
-		PRs:    map[int]*FakePR{},
-		Fail:   map[string]bool{},
+		t:       t,
+		Base:    filepath.Join(tmp, "src"),
+		Store:   state.Store{Root: filepath.Join(tmp, "state")},
+		Agents:  map[string]string{},
+		PRs:     map[int]*FakePR{},
+		Fail:    map[string]bool{},
+		Missing: map[string]bool{},
 	}
 	e.Root = filepath.Join(e.Base, "proj")
 	e.Remote = filepath.Join(e.Base, "remote.git")
@@ -208,6 +212,11 @@ func (e *Env) Runner() run.Runner {
 			return e.gh(c.Args)
 		case "herdr":
 			return e.herdr(c.Args)
+		case "direnv", "devenv":
+			if e.Missing[c.Name] {
+				return "", fmt.Errorf("%s: %w", c, exec.ErrNotFound)
+			}
+			return "", nil
 		case "td":
 			// Tasks is proj's database; another repo's is empty.
 			if c.Dir != "" && c.Dir != e.Root && !strings.HasPrefix(filepath.Base(c.Dir), "proj-") {

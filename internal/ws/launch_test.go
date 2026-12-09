@@ -258,3 +258,90 @@ func TestLaunchRestartsTaskWhoseAgentIsGone(t *testing.T) {
 		t.Fatalf("queued = %+v, want the opening prompt", msgs)
 	}
 }
+
+// onTrunk pushes a master commit holding files, so new workspaces check them out.
+func onTrunk(e *testrepo.Env, files ...string) {
+	for _, f := range files {
+		e.Write("", f, "x\n")
+	}
+	e.JJ("describe", "-m", "env")
+	e.JJ("bookmark", "set", "master", "-r", "@")
+	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	e.JJ("new", "master")
+}
+
+// before reports whether a call starting with first precedes one starting
+// with second.
+func before(e *testrepo.Env, first, second string) bool {
+	seen := false
+	for _, c := range e.Calls {
+		s := c.String()
+		if strings.HasPrefix(s, first) {
+			seen = true
+		}
+		if strings.HasPrefix(s, second) {
+			return seen
+		}
+	}
+	return false
+}
+
+func TestLaunchAllowsEnvBeforeAgent(t *testing.T) {
+	for name, c := range map[string]struct {
+		files          []string
+		direnv, devenv int
+	}{
+		"no env files": {nil, 0, 0},
+		".envrc":       {[]string{".envrc"}, 1, 0},
+		"devenv":       {[]string{".envrc", "devenv.nix"}, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := testrepo.New(t)
+			if c.files != nil {
+				onTrunk(e, c.files...)
+			}
+			e.Tasks = []td.Task{spec("td-1", "Thing")}
+
+			launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"})
+
+			direnv, devenv := e.Called("direnv", "allow"), e.Called("devenv", "allow")
+			if len(direnv) != c.direnv || len(devenv) != c.devenv {
+				t.Fatalf("direnv %v, devenv %v", direnv, devenv)
+			}
+			if c.direnv > 0 && (direnv[0] != "direnv allow "+e.WS("thing") || !before(e, "direnv allow", "herdr tab create")) {
+				t.Fatalf("direnv %v not run on the workspace before the agent", direnv)
+			}
+			for _, call := range e.Calls {
+				if call.Name == "devenv" && (call.Dir != e.WS("thing") || !before(e, "devenv allow", "herdr tab create")) {
+					t.Fatalf("devenv ran in %q or after the agent", call.Dir)
+				}
+			}
+		})
+	}
+}
+
+func TestLaunchSkipsMissingEnvTools(t *testing.T) {
+	e := testrepo.New(t)
+	onTrunk(e, ".envrc", "devenv.nix")
+	e.Missing["direnv"] = true
+	e.Missing["devenv"] = true
+	e.Tasks = []td.Task{spec("td-1", "Thing")}
+
+	launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"})
+
+	if len(e.Called("herdr", "tab create")) != 1 {
+		t.Fatal("agent not started")
+	}
+}
+
+func TestCreateAllowsEnv(t *testing.T) {
+	e := testrepo.New(t)
+	onTrunk(e, ".envrc")
+
+	if err := e.Repo().Create("thing", "", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Called("direnv", "allow"); len(got) != 1 || !before(e, "direnv allow", "herdr tab create") {
+		t.Fatalf("direnv = %v", got)
+	}
+}

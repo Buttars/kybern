@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -211,7 +212,32 @@ func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return err
 	}
+	if err := r.allowEnv(dir); err != nil {
+		return err
+	}
 	return r.Herdr.OpenAgentTab(herdrWorkspace, dir, r.TabLabel(name), agent, nil, true)
+}
+
+// allowEnv trusts a new workspace's .envrc and devenv.nix so its dev shell
+// loads for the agent. The user approved this for every ai-ws workspace; a
+// machine without direnv or devenv simply skips that step.
+func (r *Repo) allowEnv(dir string) error {
+	steps := []struct {
+		file string
+		cmd  run.Cmd
+	}{
+		{".envrc", run.Cmd{Name: "direnv", Args: []string{"allow", dir}}},
+		{"devenv.nix", run.Cmd{Dir: dir, Name: "devenv", Args: []string{"allow"}}},
+	}
+	for _, s := range steps {
+		if _, err := os.Stat(filepath.Join(dir, s.file)); err != nil {
+			continue
+		}
+		if _, err := r.JJ.R.Run(s.cmd); err != nil && !errors.Is(err, exec.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
 }
 
 // Tell queues text for the agent in NAME's tab and delivers it now if the
