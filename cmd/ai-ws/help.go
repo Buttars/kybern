@@ -72,9 +72,8 @@ HOW IT FITS TOGETHER
   bookmark's diff; press o to jump to the agent working on it. Closing the last task
   with that label lands the bookmark: watchd does it within seconds, so td approve
   returns at once. In PR mode the agent stays until the PR merges: watchd relays review
-  comments and failing checks to it. After the merge (or a push to trunk), the agent is
-  asked to add a "Session summary:" td comment to its tasks; the workspace and tab go
-  once it has, after 20 minutes without one, or at once when the agent is gone.
+  comments and failing checks to it. After the merge (or a push to trunk), the workspace
+  and tab go at once; the agent's handoff is the record of what it did.
   Stacked bookmarks wait for the one below to reach trunk, then land on their own once
   their tasks are closed.
 

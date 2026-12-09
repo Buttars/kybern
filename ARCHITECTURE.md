@@ -193,6 +193,10 @@ harness adapter installs it in the form its harness reads (a CLAUDE.md
 fragment, opencode instruction files). Rules written once in a separate
 config repo drift from the code; this removes the second copy.
 
+The handoff is the one record of what a session did. The contract requires it
+to cover the decisions made and why, and anything left undone, so nothing is
+asked of a session once its work lands and its workspace can go at once.
+
 Kybern also writes every prompt a session receives: the opening prompt, the
 restart prompt, rejection returns, PR relays, validation and steering. Each
 carries the instructions for that moment, so a session needs no standing
