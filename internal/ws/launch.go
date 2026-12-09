@@ -139,13 +139,10 @@ func ready(tasks td.TD, t td.Task, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	status := make(map[string]string, len(all))
-	for _, x := range all {
-		status[x.ID] = x.Status
-	}
+	byID := pickup.ByID(all)
 	blockers := func(x td.Task) ([]string, error) {
 		deps, err := tasks.Deps(x.ID)
-		return pickup.Blockers(x, deps, status, now), err
+		return pickup.Blockers(x, deps, byID, now), err
 	}
 	why, err := blockers(t)
 	if err != nil {

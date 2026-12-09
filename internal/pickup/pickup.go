@@ -85,17 +85,14 @@ func Specified(t td.Task, known []string) bool { return len(Missing(t, known)) =
 // tasks must include closed ones so dependencies can be resolved; deps maps a
 // task ID to the IDs it depends on; known are the configured agents.
 func Eligible(tasks []td.Task, deps map[string][]string, known []string, now time.Time) []td.Task {
-	status := make(map[string]string, len(tasks))
-	for _, t := range tasks {
-		status[t.ID] = t.Status
-	}
+	byID := ByID(tasks)
 	var out []td.Task
 	for _, t := range tasks {
 		if t.Status != "open" || t.Type == "epic" || !Specified(t, known) ||
 			slices.Contains(t.Labels, NeedsInfo) || t.Label("bookmark") != "" {
 			continue
 		}
-		if len(Blockers(t, deps[t.ID], status, now)) == 0 {
+		if len(Blockers(t, deps[t.ID], byID, now)) == 0 {
 			out = append(out, t)
 		}
 	}
@@ -109,11 +106,20 @@ func Eligible(tasks []td.Task, deps map[string][]string, known []string, now tim
 	return out
 }
 
+func ByID(tasks []td.Task) map[string]td.Task {
+	m := make(map[string]td.Task, len(tasks))
+	for _, t := range tasks {
+		m[t.ID] = t
+	}
+	return m
+}
+
 // Blockers says why t can't start yet: it is held, deferred past now's date,
-// or depends on a task that is not in review or closed. deps are t's
-// dependencies; status maps task IDs to their status, and a dependency it
+// or depends on a task that is not in review or closed. A plan task counts
+// only once closed (ADR-0001): its dependents build what the approved plan
+// says. deps are t's dependencies; byID holds the tasks, and a dependency it
 // lacks counts as missing.
-func Blockers(t td.Task, deps []string, status map[string]string, now time.Time) []string {
+func Blockers(t td.Task, deps []string, byID map[string]td.Task, now time.Time) []string {
 	var out []string
 	if slices.Contains(t.Labels, Hold) {
 		out = append(out, "on hold")
@@ -123,9 +129,12 @@ func Blockers(t td.Task, deps []string, status map[string]string, now time.Time)
 	}
 	var unmet []string
 	for _, d := range deps {
-		switch s := status[d]; s {
-		case "in_review", "closed":
-		case "":
+		dep := byID[d]
+		switch s := dep.Status; {
+		case s == "closed", s == "in_review" && !IsPlan(dep):
+		case s == "in_review":
+			unmet = append(unmet, d+" (plan in_review, needs approval)")
+		case s == "":
 			unmet = append(unmet, d+" (missing)")
 		default:
 			unmet = append(unmet, d+" ("+s+")")

@@ -68,6 +68,8 @@ func TestEligibleConditions(t *testing.T) {
 		{"dep in progress", nil, map[string]string{"d": "in_progress"}, false},
 		{"dep missing", nil, map[string]string{"d": ""}, false},
 		{"one dep of two unmet", nil, map[string]string{"d": "closed", "e": "open"}, false},
+		{"plan dep in review", nil, map[string]string{"plan": "in_review"}, false},
+		{"plan dep approved", nil, map[string]string{"plan": "closed"}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,7 +82,11 @@ func TestEligibleConditions(t *testing.T) {
 			for id, status := range tt.deps {
 				deps["x"] = append(deps["x"], id)
 				if status != "" {
-					tasks = append(tasks, td.Task{ID: id, Status: status})
+					dep := td.Task{ID: id, Status: status}
+					if id == "plan" {
+						dep.Labels = []string{"agent:plan"}
+					}
+					tasks = append(tasks, dep)
 				}
 			}
 			got := slices.Contains(ids(Eligible(tasks, deps, agents, now)), "x")
@@ -95,14 +101,35 @@ func TestBlockers(t *testing.T) {
 	x := task("x")
 	x.Labels = []string{Hold}
 	x.DeferUntil = "2026-12-06"
-	status := map[string]string{"a": "closed", "b": "in_review", "c": "blocked"}
-	got := Blockers(x, []string{"a", "b", "c", "d"}, status, now)
+	byID := ByID([]td.Task{
+		{ID: "a", Status: "closed"}, {ID: "b", Status: "in_review"}, {ID: "c", Status: "blocked"},
+	})
+	got := Blockers(x, []string{"a", "b", "c", "d"}, byID, now)
 	want := []string{"on hold", "deferred until 2026-12-06", "depends on c (blocked), d (missing)"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Blockers = %q, want %q", got, want)
 	}
-	if got := Blockers(task("x"), []string{"a", "b"}, status, now); len(got) != 0 {
+	if got := Blockers(task("x"), []string{"a", "b"}, byID, now); len(got) != 0 {
 		t.Fatalf("Blockers = %q, want none", got)
+	}
+}
+
+func TestBlockersWaitForPlanApproval(t *testing.T) {
+	plan := func(id, status string, labels ...string) td.Task {
+		return td.Task{ID: id, Type: "task", Status: status, Labels: labels}
+	}
+	epic := plan("epic", "in_review")
+	epic.Type = "epic"
+	byID := ByID([]td.Task{
+		plan("reviewed", "in_review", "agent:plan"),
+		plan("approved", "closed", "agent:plan"),
+		plan("built", "in_review", "agent:build"),
+		epic,
+	})
+	got := Blockers(task("x"), []string{"reviewed", "approved", "built", "epic"}, byID, now)
+	want := []string{"depends on reviewed (plan in_review, needs approval), epic (plan in_review, needs approval)"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Blockers = %q, want %q", got, want)
 	}
 }
 
