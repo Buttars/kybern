@@ -111,8 +111,40 @@ type Launch struct {
 // OpeningPrompt is an agent's first prompt. It names the bookmark because
 // the agent can't otherwise tell which one is its own, and says the bookmark
 // needs no moving: landing advances it over the agent's commits (Advance).
-func OpeningPrompt(task, bookmark string) string {
-	return "Work " + task + ". Your bookmark is " + bookmark + ": commit with `jj describe` then `jj new`; landing moves " + bookmark + " to your last commit."
+// plans are the plan tasks task depends on: build tasks don't repeat their
+// plan, so without them the agent would miss it.
+func OpeningPrompt(task, bookmark string, plans []string) string {
+	p := "Work " + task + ". Your bookmark is " + bookmark + ": commit with `jj describe` then `jj new`; landing moves " + bookmark + " to your last commit."
+	switch len(plans) {
+	case 0:
+	case 1:
+		p += " Its plan is the Plan: comment on " + plans[0] + " (`td comments " + plans[0] + "`)."
+	default:
+		p += " Its plans are the Plan: comments on " + strings.Join(plans, ", ") + " (`td comments <id>`)."
+	}
+	return p
+}
+
+// Plans lists the plan tasks id depends on.
+func Plans(tasks td.TD, id string) ([]string, error) {
+	deps, err := tasks.Deps(id)
+	if err != nil || len(deps) == 0 {
+		return nil, err
+	}
+	all, err := tasks.All()
+	if err != nil {
+		return nil, err
+	}
+	byID := pickup.ByID(all)
+	var out []string
+	for _, d := range deps {
+		// A dependency td no longer has is no plan to read; ai-ws task
+		// --force may start a task with one.
+		if t, ok := byID[d]; ok && pickup.IsPlan(t) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
 }
 
 // startable refuses a task that already has an agent, is past open, or is not
@@ -215,6 +247,10 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 			return "", err
 		}
 	}
+	plans, err := Plans(tasks, task.ID)
+	if err != nil {
+		return "", err
+	}
 	base := "trunk()"
 	if l.On != "" {
 		base = jj.Bookmark(l.On)
@@ -252,10 +288,11 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	if err := r.Herdr.OpenAgentTab(r.where(l.HerdrWorkspace), dir, label, agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
 		return name, err
 	}
+	opening := OpeningPrompt(task.ID, name, plans)
 	if l.NoWait {
-		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: OpeningPrompt(task.ID, name)})
+		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: opening})
 	}
-	return name, r.prompt(name, OpeningPrompt(task.ID, name))
+	return name, r.prompt(name, opening)
 }
 
 // AgentAlive reports whether NAME's tab has an agent in it.
@@ -271,6 +308,10 @@ func (r *Repo) AgentAlive(name string) (bool, error) {
 // restart puts a new agent on a task whose agent is gone, unblocking it if
 // watchd blocked it for that, and closes the old tab if it is still open.
 func (r *Repo) restart(tasks td.TD, task td.Task, name, agent string) error {
+	plans, err := Plans(tasks, task.ID)
+	if err != nil {
+		return err
+	}
 	if err := r.CloseTab(name); err != nil {
 		return err
 	}
@@ -279,7 +320,7 @@ func (r *Repo) restart(tasks td.TD, task td.Task, name, agent string) error {
 			return err
 		}
 	}
-	err := r.Relaunch(task.ID, name, agent, OpeningPrompt(task.ID, name))
+	err = r.Relaunch(task.ID, name, agent, OpeningPrompt(task.ID, name, plans))
 	if errors.Is(err, ErrNoBookmark) {
 		return fmt.Errorf("%s's agent is gone and so is its bookmark %s; remove the bookmark:%s label to start it afresh", task.ID, name, name)
 	}

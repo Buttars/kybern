@@ -263,12 +263,16 @@ func (r *returner) relaunch(w relaunch) (bool, error) {
 		r.repo.Notify(bookmark, w.task.ID+" rejected, but "+err.Error()+"; no agent started", "request")
 		return false, w.mark()
 	}
+	plans, err := ws.Plans(r.tasks, w.task.ID)
+	if err != nil {
+		return false, err
+	}
 	if w.tab != "" {
 		if err := r.repo.Herdr.CloseTab(w.tab); err != nil {
 			return false, err
 		}
 	}
-	err = r.repo.Relaunch(w.task.ID, bookmark, agent, ws.OpeningPrompt(w.task.ID, bookmark)+" "+w.note)
+	err = r.repo.Relaunch(w.task.ID, bookmark, agent, ws.OpeningPrompt(w.task.ID, bookmark, plans)+" "+w.note)
 	if errors.Is(err, ws.ErrNoBookmark) {
 		r.repo.Notify(bookmark, w.task.ID+" rejected, but bookmark "+bookmark+" is gone; no agent started", "request")
 		return false, w.mark()

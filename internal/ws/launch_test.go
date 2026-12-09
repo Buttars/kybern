@@ -182,6 +182,35 @@ func TestLaunchQueuesStalledOpeningPrompt(t *testing.T) {
 	}
 }
 
+func TestOpeningPromptNamesPlans(t *testing.T) {
+	if got := ws.OpeningPrompt("td-1", "b", nil); strings.Contains(got, "plan") {
+		t.Errorf("without plans = %q", got)
+	}
+	if got := ws.OpeningPrompt("td-1", "b", []string{"td-p"}); !strings.HasSuffix(got, " Its plan is the Plan: comment on td-p (`td comments td-p`).") {
+		t.Errorf("one plan = %q", got)
+	}
+	if got := ws.OpeningPrompt("td-1", "b", []string{"td-p", "td-q"}); !strings.Contains(got, "Plan: comments on td-p, td-q") {
+		t.Errorf("two plans = %q", got)
+	}
+}
+
+func TestLaunchPromptNamesPlanDependencies(t *testing.T) {
+	e := testrepo.New(t)
+	plan := spec("td-p", "Plan")
+	plan.Status, plan.Labels = "closed", []string{"agent:plan"}
+	build := spec("td-b", "Build")
+	build.Status = "closed"
+	e.Tasks = []td.Task{spec("td-1", "Thing"), plan, build}
+	e.Deps = map[string][]string{"td-1": {"td-b", "td-p"}}
+
+	launch(t, e, ws.Launch{Task: "td-1", Harness: "claude"})
+
+	got := e.Called("herdr", "agent prompt")
+	if len(got) != 1 || !strings.Contains(got[0], "Plan: comment on td-p ") || strings.Contains(got[0], "td-b") {
+		t.Fatalf("prompts = %v, want td-p named as the plan and td-b not", got)
+	}
+}
+
 func spec(id, title string) td.Task {
 	return td.Task{ID: id, Title: title, Status: "open", Description: "goal", Acceptance: "- done"}
 }
