@@ -75,10 +75,6 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	if args[0] == "agent-exec" {
-		agentExec(cfg, args[1:])
-		return
-	}
 	if args[0] == "session-exec" {
 		sessionExec(args[1:])
 		return
@@ -99,7 +95,7 @@ func main() {
 	}
 	// Only the commands that talk to GitHub resolve its account.
 	lander := func() *land.Lander {
-		l, err := land.New(r, repo, "", cfg)
+		l, err := land.New(r, repo, "")
 		if err != nil {
 			fail(err)
 		}
@@ -181,14 +177,7 @@ func main() {
 		}
 	case "whoami":
 		need(1)
-		l := lander()
-		fmt.Println(l.Login)
-		switch {
-		case l.AgentLogin != "":
-			fmt.Println("agents act as", l.AgentLogin)
-		case cfg.AgentTokenFiles[l.Login] != "":
-			fmt.Println("agents use a separate token of this same account")
-		}
+		fmt.Println(lander().Login)
 	}
 	if errors.Is(err, land.ErrNotLanded) {
 		logx.Printf("exit: not landed")
@@ -276,28 +265,8 @@ func watch() {
 	}
 }
 
-// agentExec runs `LOGIN -- COMMAND...` with GH_TOKEN set to LOGIN's agent
-// token. Exec, not a child process: the token stays out of every argv and
-// shell, whatever shell the pane runs.
-func agentExec(cfg config.Config, args []string) {
-	if len(args) < 3 || args[1] != "--" {
-		fmt.Fprintln(os.Stderr, "usage: ai-ws agent-exec LOGIN -- COMMAND...")
-		os.Exit(2)
-	}
-	env, err := cfg.AgentEnv(args[0], os.Environ())
-	if err != nil {
-		fail(err)
-	}
-	path, err := exec.LookPath(args[2])
-	if err != nil {
-		fail(err)
-	}
-	fail(syscall.Exec(path, args[2:], env))
-}
-
 // reply posts text on PR number as a comment ending with land.Marker, so
-// watchd doesn't relay the agent's own reply back to it. It runs gh with the
-// caller's environment, so an agent's comment goes out as the agent account.
+// watchd doesn't relay the agent's own reply back to it.
 func reply(r run.Runner, repo *ws.Repo, number, text string) error {
 	if _, err := strconv.Atoi(number); err != nil {
 		return fmt.Errorf("%q is not a PR number", number)

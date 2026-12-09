@@ -229,7 +229,7 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 			}
 			return "", err
 		}
-		agent, err := r.TaskCommand(l.Config, l.Harness, task)
+		agent, err := SessionCommand(l.Config, l.Harness, task)
 		if err != nil {
 			return "", err
 		}
@@ -238,7 +238,7 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	if err := startable(task, known); err != nil {
 		return "", err
 	}
-	agent, err := r.TaskCommand(l.Config, l.Harness, task)
+	agent, err := SessionCommand(l.Config, l.Harness, task)
 	if err != nil {
 		return "", err
 	}

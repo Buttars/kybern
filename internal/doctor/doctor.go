@@ -24,7 +24,6 @@ const (
 	KindConfig           = "config"
 	KindHarness          = "harness"
 	KindHarnessSettings  = "harness-settings"
-	KindToken            = "token"
 	KindMaxAgents        = "max-agents"
 	KindUnspecified      = "unspecified"
 	KindAgent            = "agent"
@@ -77,7 +76,7 @@ func configFindings(e Env) []Finding {
 	}
 	if e.CfgErr != nil {
 		return append(out, Finding{KindConfig, config.Path(), e.CfgErr.Error(),
-			"correct the Nix options that write it (ai.ws.agents, ai.github.agentTokenFiles) and switch"})
+			"correct the Nix options that write it (ai.ws.agents) and switch"})
 	}
 	for _, name := range slices.Sorted(maps.Keys(e.Cfg.Agents)) {
 		by := e.Cfg.Agents[name]
@@ -90,12 +89,6 @@ func configFindings(e Env) []Finding {
 		if _, ok := by[h]; !ok && slices.Contains(ws.Harnesses, h) {
 			out = append(out, Finding{KindHarnessSettings, "agent " + name, "has no settings for " + h + ", so tasks labelled agent:" + name + " are refused under it",
 				"add ai.ws.agents." + name + "." + h + ", or run its tasks under a harness it has settings for"})
-		}
-	}
-	for _, login := range slices.Sorted(maps.Keys(e.Cfg.AgentTokenFiles)) {
-		if _, file, err := e.Cfg.AgentToken(login); err != nil {
-			out = append(out, Finding{KindToken, file, err.Error(),
-				"write " + login + "'s agent token to " + file + ", or remove ai.github.agentTokenFiles." + login})
 		}
 	}
 	return out

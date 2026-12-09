@@ -81,7 +81,7 @@ func (l *Lander) followPR(name string) error {
 		return l.Merged(name)
 	case "OPEN":
 		if rec == nil {
-			return repo.Store.SavePR(state.PR{Repo: repo.Root, Name: name, Number: pr.Number, URL: pr.URL, Head: pr.HeadRefOid, Login: l.Login, AgentLogin: l.AgentLogin})
+			return repo.Store.SavePR(state.PR{Repo: repo.Root, Name: name, Number: pr.Number, URL: pr.URL, Head: pr.HeadRefOid, Login: l.Login})
 		}
 	}
 	return nil

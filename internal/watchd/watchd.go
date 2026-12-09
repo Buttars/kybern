@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/gh"
 	"github.com/Buttars/kybern/internal/herdr"
 	"github.com/Buttars/kybern/internal/jj"
@@ -116,11 +115,7 @@ func (d *Daemon) landQueued(req state.LandRequest) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-	l, err := land.New(d.R, repo, "", cfg)
+	l, err := land.New(d.R, repo, "")
 	if err == nil {
 		err = l.Land(req.Name)
 	}
@@ -159,11 +154,6 @@ func (d *Daemon) PruneAll() {
 		fmt.Fprintln(os.Stderr, "watchd: reading repos:", err)
 		return
 	}
-	cfg, err := config.Load()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchd: reading config:", err)
-		return
-	}
 	for _, root := range roots {
 		if _, err := os.Stat(root); err != nil {
 			continue
@@ -171,7 +161,7 @@ func (d *Daemon) PruneAll() {
 		repo, err := ws.Open(d.R, d.Store, root)
 		if err == nil {
 			var l *land.Lander
-			if l, err = land.New(d.R, repo, "", cfg); err == nil {
+			if l, err = land.New(d.R, repo, ""); err == nil {
 				err = l.Prune("", false)
 			}
 		}
@@ -196,11 +186,7 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		return err
 	}
 	defer unlock()
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-	l, err := land.New(d.R, repo, rec.Login, cfg)
+	l, err := land.New(d.R, repo, rec.Login)
 	if err != nil {
 		return err
 	}
@@ -224,7 +210,7 @@ func (d *Daemon) PollPR(rec state.PR) error {
 	if err != nil {
 		return err
 	}
-	if count, authors, latest := Activity(pr, inline, rec.SeenAt, rec.AgentLogin); count > 0 {
+	if count, authors, latest := Activity(pr, inline, rec.SeenAt); count > 0 {
 		msg := fmt.Sprintf("PR %s has %d new review comment(s) from %s: gh pr view %d --comments, and inline ones with gh api repos/{owner}/{repo}/pulls/%d/comments. Fix them here, push with `jj git push -b %s`, and answer on the PR with `ai-ws reply %d \"...\"`. Never merge it.",
 			pr.URL, count, strings.Join(authors, ", "), pr.Number, pr.Number, rec.Name, pr.Number)
 		if err := repo.Tell(rec.Name, msg); err != nil {
@@ -375,9 +361,9 @@ func Launching(t td.Task) bool {
 }
 
 // Activity counts review activity newer than seen, leaving out the agent's own
-// replies (they end with land.Marker or come from the agent account), and returns its authors and the newest
+// replies (they end with land.Marker), and returns its authors and the newest
 // timestamp. GitHub timestamps are RFC 3339 in UTC, so they order as strings.
-func Activity(pr *gh.PR, inline []gh.InlineComment, seen, agent string) (count int, authors []string, latest string) {
+func Activity(pr *gh.PR, inline []gh.InlineComment, seen string) (count int, authors []string, latest string) {
 	type item struct{ who, at, body string }
 	var items []item
 	for _, r := range pr.Reviews {
@@ -392,7 +378,7 @@ func Activity(pr *gh.PR, inline []gh.InlineComment, seen, agent string) (count i
 	who := map[string]bool{}
 	latest = seen
 	for _, it := range items {
-		if it.at == "" || it.at <= seen || strings.Contains(it.body, land.Marker) || (agent != "" && it.who == agent) {
+		if it.at == "" || it.at <= seen || strings.Contains(it.body, land.Marker) {
 			continue
 		}
 		count++

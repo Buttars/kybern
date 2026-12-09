@@ -14,7 +14,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/jj"
 	"github.com/Buttars/kybern/internal/land"
 	"github.com/Buttars/kybern/internal/pickup"
@@ -29,7 +28,6 @@ type Reviewer struct {
 	Store    state.Store
 	Projects string // ~/Projects
 	TD       td.TD  // runs where td-review was started
-	Config   config.Config
 }
 
 // Target is where a task's work lives.
@@ -265,7 +263,7 @@ func (rv Reviewer) Closed(cwd, id string) (landed bool, err error) {
 		fmt.Printf("td-review: watchd is landing %s\n", t.Bookmark)
 		return false, rv.Store.QueueLand(repo.Root, t.Bookmark)
 	}
-	l, err := land.New(rv.R, repo, "", rv.Config)
+	l, err := land.New(rv.R, repo, "")
 	if err != nil {
 		return true, err
 	}

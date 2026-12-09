@@ -53,10 +53,10 @@ COMMANDS
                            doesn't know, dependencies on separate branches. Config:
                            config.json does not parse, $HERDR_AGENT or a configured
                            harness ai-ws doesn't know (claude, opencode), an agent
-                           without settings for $HERDR_AGENT's harness, an unreadable or
-                           empty agent token file, an invalid ai-ws.max-agents. Changes
-                           nothing; exits 1 when it finds anything. --json prints a JSON
-                           array of {kind, subject, message, fix}
+                           without settings for $HERDR_AGENT's harness, an invalid
+                           ai-ws.max-agents. Changes nothing; exits 1 when it finds
+                           anything. --json prints a JSON array of {kind, subject,
+                           message, fix}
   ai-ws whoami             print the GitHub account this repo is handled as
   ai-ws log [-f]           print the debug log (-f: keep following it): every ai-ws and
                            td-review run with its outcome, notifications, and messages
@@ -162,25 +162,8 @@ WATCHD INTERVALS (environment of the service)
                            dead agents, conflicts (default 30)
   AI_WS_WATCH_INTERVAL     seconds between GitHub polls and prunes (default 120)
 
-AGENT GITHUB ACCOUNT (optional)
-  By default agents use your gh login, so on GitHub their replies look like yours.
-  watchd then tells them apart by a hidden marker agents end every PR comment with
-  (<!-- ai-ws -->), and a PR opened as you cannot be approved by you.
-
-  ai.github.agentTokenFiles."<your login>" = "<token file>" (Nix) gives the agents in
-  that login's repos a token of their own:
-  - a token of a separate account (a machine user) makes it the agents' identity: it
-    opens their PRs, so you can approve them, and watchd ignores its comments.
-    Create the account, give it a fine-grained token with pull-request write access
-    to the repos (add it as a collaborator on private ones), store the token as an
-    .age secret readable by your user, and point the option at its path.
-  - a token of your own account (a PAT scoped to fewer repos or permissions) only
-    narrows what agents can do; replies still look like yours and the marker is used.
-  ai-ws whoami shows which applies. New agent tabs pick it up; running ones keep the
-  token they started with.
-
 FILES
-  ~/.config/ai-ws/config.json   written by home-manager (agent token files, agents)
+  ~/.config/ai-ws/config.json   written by home-manager (agents)
   ~/.local/state/ai-ws/         followed PRs, waiting bookmarks, queued agent
                                 messages, locks, cached account lookups
   ~/.local/state/ai-ws/ai-ws.log  the debug log (trimmed past 1 MB)
