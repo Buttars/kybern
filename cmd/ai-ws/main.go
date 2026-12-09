@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/doctor"
 	"github.com/Buttars/kybern/internal/land"
 	"github.com/Buttars/kybern/internal/logx"
 	"github.com/Buttars/kybern/internal/monitor"
@@ -29,7 +31,7 @@ import (
 
 func usage() {
 	logx.Printf("error: usage: %q", os.Args[1:])
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | validate pass|fail|gap ID TEXT | validate steered EPIC | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | validate pass|fail|gap ID TEXT | validate steered EPIC | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | doctor [--json] | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
 	monitor.Hold("ai-ws")
 	os.Exit(2)
 }
@@ -54,6 +56,12 @@ func main() {
 		return
 	}
 	logRun(args)
+	// Before config.Load fails the command: a config that does not parse is
+	// one of doctor's findings.
+	if args[0] == "doctor" {
+		doctorCmd(args[1:])
+		return
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		fail(err)
@@ -184,6 +192,43 @@ func main() {
 		fail(err)
 	}
 	logx.Printf("ok")
+}
+
+// doctorCmd prints doctor's findings and exits 1 when there are any.
+func doctorCmd(args []string) {
+	asJSON := len(args) == 1 && args[0] == "--json"
+	if len(args) > 1 || len(args) == 1 && !asJSON {
+		usage()
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		fail(err)
+	}
+	r := run.Exec{}
+	repo, err := ws.Open(r, state.Default(), cwd)
+	if err != nil {
+		fail(err)
+	}
+	cfg, cfgErr := config.Load()
+	findings, err := doctor.Check(doctor.Env{R: r, Repo: repo, Tasks: td.TD{R: r, Dir: repo.Root},
+		Cfg: cfg, CfgErr: cfgErr, Harness: ws.DefaultAgent()})
+	if err != nil {
+		fail(err)
+	}
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		err = enc.Encode(append([]doctor.Finding{}, findings...))
+	} else {
+		err = doctor.Print(os.Stdout, findings)
+	}
+	if err != nil {
+		fail(err)
+	}
+	logx.Printf("doctor: %d findings", len(findings))
+	if len(findings) > 0 {
+		os.Exit(1)
+	}
 }
 
 func fail(err error) {

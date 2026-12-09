@@ -45,6 +45,20 @@ COMMANDS
                            (bookmark gone, on trunk or merged, or no task and no tab),
                            and an open task whose bookmark has no workspace. A column
                            it can't read (herdr down, no network) shows ?
+  ai-ws doctor [--json]    list what in this repo needs your attention, one finding per
+                           problem with its subject, what is wrong and a fix (a command
+                           when the fix is mechanical, else the decision to make). Tasks:
+                           not specified, an unknown or duplicate agent: label, a
+                           bookmark: label whose bookmark is gone, an open, in-progress
+                           or blocked task whose bookmark has no live agent, in review
+                           without a bookmark, a missing dependency, a repo: label ai-ws
+                           doesn't know, dependencies on separate branches. Config:
+                           config.json does not parse, $HERDR_AGENT or a configured
+                           harness ai-ws doesn't know (claude, opencode), an agent
+                           without settings for $HERDR_AGENT's harness, an unreadable or
+                           empty agent token file, an invalid ai-ws.max-agents. Changes
+                           nothing; exits 1 when it finds anything. --json prints a JSON
+                           array of {kind, subject, message, fix}
   ai-ws whoami             print the GitHub account this repo is handled as
   ai-ws log [-f]           print the debug log (-f: keep following it): every ai-ws and
                            td-review run with its outcome, notifications, and messages

@@ -148,6 +148,10 @@ func (d *Daemon) PickupRepo(root string) error {
 	return errors.Join(failed...)
 }
 
+// SplitDeps is StackBase's skip for a task whose dependencies' bookmarks
+// diverge.
+const SplitDeps = "its dependencies are on separate branches"
+
 // StackBase picks the bookmark a task builds on: the one bookmark of its
 // dependencies that has not reached trunk yet, or the topmost when they lie
 // on one line. skip says why the task can't start yet: its dependencies are
@@ -197,7 +201,7 @@ func StackBase(repo *ws.Repo, deps []string, byID map[string]td.Task) (on, skip 
 	case 1:
 		return marks[0], "", nil
 	}
-	split := "its dependencies are on separate branches"
+	split := SplitDeps
 	revsets := make([]string, len(marks))
 	for i, m := range marks {
 		revsets[i] = jj.Bookmark(m)

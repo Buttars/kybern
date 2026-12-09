@@ -139,20 +139,32 @@ func Blockers(t td.Task, deps []string, byID map[string]td.Task, now time.Time) 
 		out = append(out, "deferred until "+t.DeferUntil)
 	}
 	var unmet []string
+	missing := MissingDeps(deps, byID)
 	for _, d := range deps {
 		dep := byID[d]
 		switch s := dep.Status; {
+		case slices.Contains(missing, d):
+			unmet = append(unmet, d+" (missing)")
 		case s == "closed", s == "in_review" && !IsPlan(dep):
 		case s == "in_review":
 			unmet = append(unmet, d+" (plan in_review, needs approval)")
-		case s == "":
-			unmet = append(unmet, d+" (missing)")
 		default:
 			unmet = append(unmet, d+" ("+s+")")
 		}
 	}
 	if len(unmet) > 0 {
 		out = append(out, "depends on "+strings.Join(unmet, ", "))
+	}
+	return out
+}
+
+// MissingDeps are the deps byID has no task for.
+func MissingDeps(deps []string, byID map[string]td.Task) []string {
+	var out []string
+	for _, d := range deps {
+		if byID[d].Status == "" {
+			out = append(out, d)
+		}
 	}
 	return out
 }

@@ -14,6 +14,9 @@ import (
 	"github.com/Buttars/kybern/internal/td"
 )
 
+// Harnesses are the harness names ai-ws knows how to start sessions in.
+var Harnesses = []string{"claude", "opencode"}
+
 func DefaultAgent() string {
 	if a := os.Getenv("HERDR_AGENT"); a != "" {
 		return a
