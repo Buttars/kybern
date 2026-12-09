@@ -310,3 +310,27 @@ func TestLandsQueuedBookmarks(t *testing.T) {
 		t.Fatalf("still queued: %+v", reqs)
 	}
 }
+
+func TestPruneAllCleansUpMergedPR(t *testing.T) {
+	e, d := opened(t)
+	if err := e.Store.SaveRepo(e.Root); err != nil {
+		t.Fatal(err)
+	}
+	e.PRs[1].State = "MERGED"
+	d.PruneAll()
+	if _, err := os.Stat(e.WS("w1")); err == nil {
+		t.Fatal("merged workspace kept")
+	}
+}
+
+func TestPruneAllKeepsBookmarklessWorkspace(t *testing.T) {
+	e := testrepo.New(t)
+	e.JJ("workspace", "add", "--name", "fresh", e.WS("fresh"))
+	if err := e.Store.SaveRepo(e.Root); err != nil {
+		t.Fatal(err)
+	}
+	(&watchd.Daemon{R: e.Runner(), Store: e.Store}).PruneAll()
+	if _, err := os.Stat(e.WS("fresh")); err != nil {
+		t.Fatal("watchd pruned a workspace that has no bookmark yet")
+	}
+}

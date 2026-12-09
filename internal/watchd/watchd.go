@@ -32,7 +32,8 @@ var ErrRunning = errors.New("watchd is already running")
 type Daemon struct {
 	R     run.Runner
 	Store state.Store
-	// Poll is how often PRs are checked; Tick how often queued messages are tried.
+	// Poll is how often PRs, agents and finished workspaces are checked; Tick
+	// how often queued messages and landings are tried.
 	Poll, Tick time.Duration
 }
 
@@ -53,6 +54,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		d.LandQueued()
 		if time.Since(polled) >= d.Poll {
 			d.PollAll()
+			d.PruneAll()
 			d.CheckAgents()
 			polled = time.Now()
 		}
@@ -113,6 +115,36 @@ func (d *Daemon) landQueued(req state.LandRequest) error {
 		repo.Notify(req.Name, "not landed: "+err.Error()+"; run 'ai-ws land "+req.Name+"' to retry", "request")
 	}
 	return nil
+}
+
+// PruneAll removes finished workspaces in every registered repo, so agents
+// and the user don't have to run `ai-ws prune`.
+func (d *Daemon) PruneAll() {
+	roots, err := d.Store.Repos()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "watchd: reading repos:", err)
+		return
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "watchd: reading config:", err)
+		return
+	}
+	for _, root := range roots {
+		if _, err := os.Stat(root); err != nil {
+			continue
+		}
+		repo, err := ws.Open(d.R, d.Store, root)
+		if err == nil {
+			var l *land.Lander
+			if l, err = land.New(d.R, repo, "", cfg); err == nil {
+				err = l.Prune("", false)
+			}
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "watchd: pruning %s: %v\n", root, err)
+		}
+	}
 }
 
 // PollPR checks one followed PR. Errors leave it followed, to retry next poll.
