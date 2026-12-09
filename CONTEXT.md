@@ -1,9 +1,9 @@
-# Kybern
+# Remit
 
-Kybern runs coding agents on tasks: the td tasks that describe the work, the jj
+Remit runs coding agents on tasks: the td tasks that describe the work, the jj
 workspaces that carry it, and how that work gets reviewed and landed. The user
 supplies intent (tasks) and judgement (approval, merge); everything between is
-Kybern's. The command is still called `ai-ws`.
+Remit's. The command is still called `ai-ws`.
 
 ## Tasks
 

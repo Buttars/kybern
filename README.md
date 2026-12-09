@@ -1,7 +1,7 @@
-# Kybern
+# Remit
 
 Hand a backlog to coding agents and spend your attention only on intent and
-judgement. You write tasks and approve results; Kybern starts a session on
+judgement. You write tasks and approve results; Remit starts a session on
 each task in its own jj workspace, stacks dependent work, returns rejections,
 validates the result and lands what you approve as a PR or a push to trunk.
 
@@ -11,12 +11,12 @@ The CLI is still called `ai-ws`. The design is in
 
 ## Requirements
 
-Kybern runs on Linux or macOS and drives these tools from `PATH`:
+Remit runs on Linux or macOS and drives these tools from `PATH`:
 
 | Tool                                                     | For                                         |
 | -------------------------------------------------------- | ------------------------------------------- |
 | [jj](https://jj-vcs.github.io/jj/)                       | workspaces, bookmarks, stacks               |
-| [td](https://github.com/Buttars/td), `nix` branch (fork) | tasks; the fork adds the hooks Kybern needs |
+| [td](https://github.com/Buttars/td), `nix` branch (fork) | tasks; the fork adds the hooks Remit needs  |
 | [herdr](https://herdr.dev)                               | the tabs sessions run in                    |
 | [gh](https://cli.github.com/), logged in                 | PRs, reviews and checks                     |
 | claude or opencode                                       | the agent harness                           |
@@ -41,7 +41,7 @@ full home-manager setup: environment, config file and the watchd service.
    git clone -b nix https://github.com/Buttars/td && (cd td && go install .)
    ```
 
-2. Point td's hooks at Kybern in your shell profile:
+2. Point td's hooks at Remit in your shell profile:
 
    ```sh
    export TD_REVIEW_COMMAND="td-review"

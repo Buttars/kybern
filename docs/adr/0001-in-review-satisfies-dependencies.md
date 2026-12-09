@@ -6,7 +6,7 @@ status: accepted
 
 A task may start once every task it depends on is in review. It does not have
 to wait for them to be approved. The agent builds the dependent task's bookmark
-on top of the unreviewed one, and Kybern lands the stack in order. If only
+on top of the unreviewed one, and Remit lands the stack in order. If only
 approval counted, the chain would stall at every review and could never get
 more than one task ahead of the user. That would defeat the point of letting
 agents work down the dependency tree on their own.
