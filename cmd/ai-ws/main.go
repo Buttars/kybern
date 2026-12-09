@@ -40,7 +40,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | pickup on|off | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
 	os.Exit(2)
 }
 
@@ -119,6 +119,12 @@ func main() {
 	case "tell":
 		need(3)
 		err = repo.Tell(args[1], args[2])
+	case "pickup":
+		need(2)
+		if args[1] != "on" && args[1] != "off" {
+			usage()
+		}
+		err = repo.SetPickup(args[1] == "on")
 	case "prune":
 		need(1)
 		var here string

@@ -299,3 +299,15 @@ func Deliver(store state.Store, h herdr.Herdr) error {
 	}
 	return nil
 }
+
+// SetPickup turns unattended pickup on or off for the repo. Turning it on
+// also registers the repo, which watchd only checks once ai-ws knows it.
+func (r *Repo) SetPickup(on bool) error {
+	if !on {
+		return r.JJ.SetRepoConfig("ai-ws.pickup", "")
+	}
+	if err := r.JJ.SetRepoConfig("ai-ws.pickup", "true"); err != nil {
+		return err
+	}
+	return r.Store.SaveRepo(r.Root)
+}

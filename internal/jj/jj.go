@@ -237,6 +237,17 @@ func (j JJ) Config(key string) string {
 	return strings.TrimSpace(out)
 }
 
+// SetRepoConfig sets key in the repo's own config, or unsets it when value is "".
+func (j JJ) SetRepoConfig(key, value string) error {
+	if value == "" {
+		if j.Config(key) == "" {
+			return nil
+		}
+		return j.show("config", "unset", "--repo", key)
+	}
+	return j.show("config", "set", "--repo", key, value)
+}
+
 func (j JJ) BookmarkCreate(name, rev string) error {
 	return j.show("bookmark", "create", name, "-r", rev)
 }
