@@ -254,3 +254,24 @@ func TestRejectionNeedsTdsRejectLog(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectedWithoutPickupIsToldButNotRelaunched(t *testing.T) {
+	e, d := rejectedEnv(t)
+	e.JJ("config", "unset", "--repo", "ai-ws.pickup")
+	e.Workspace("fix", "master", "f.txt", "f\n")
+	e.Tab("fix", "idle")
+	d.CheckAgents()
+	if prompts := deliver(t, e); len(prompts) != 1 {
+		t.Fatalf("prompts = %v, want the rejection relayed to the live agent", prompts)
+	}
+
+	e2, d2 := rejectedEnv(t)
+	e2.JJ("config", "unset", "--repo", "ai-ws.pickup")
+	d2.CheckAgents()
+	if got := e2.Called("herdr", "tab create"); len(got) != 0 {
+		t.Fatalf("relaunched without pickup: %v", got)
+	}
+	if n := e2.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "ai-ws task td-1") {
+		t.Fatalf("notifications = %v, want the restart command", n)
+	}
+}

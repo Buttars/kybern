@@ -252,12 +252,15 @@ func TestParentConflictNotBlamedOnDependent(t *testing.T) {
 	}
 }
 
-func TestRepoWithoutPickupIgnored(t *testing.T) {
+func TestRepoWithoutPickupStillBlocksDeadAgents(t *testing.T) {
 	e, d := pickupRepo(t)
 	e.JJ("config", "unset", "--repo", "ai-ws.pickup")
 	d.CheckAgents()
-	if got := e.Called("td", ""); len(got) != 0 {
-		t.Fatalf("td called: %v", got)
+	if got := blocks(e); len(got) != 1 {
+		t.Fatalf("blocks = %v, want the task whose tab is gone blocked", got)
+	}
+	if got := e.Called("herdr", "tab create"); len(got) != 0 {
+		t.Fatalf("started an agent without pickup: %v", got)
 	}
 }
 

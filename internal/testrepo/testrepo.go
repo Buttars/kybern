@@ -209,6 +209,10 @@ func (e *Env) Runner() run.Runner {
 		case "herdr":
 			return e.herdr(c.Args)
 		case "td":
+			// Tasks is proj's database; another repo's is empty.
+			if c.Dir != "" && c.Dir != e.Root && !strings.HasPrefix(filepath.Base(c.Dir), "proj-") {
+				return "[]", nil
+			}
 			return e.td(c.Args)
 		}
 		c.Show = false

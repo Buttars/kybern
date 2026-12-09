@@ -112,16 +112,13 @@ func (d *Daemon) bookmarkRepo(repo *ws.Repo, t td.Task) (*ws.Repo, error) {
 }
 
 // ReturnRejected hands each rejected task of root back to its agent once per
-// rejection: a queued message when the agent's tab is live, otherwise a new
-// agent on the task's existing bookmark, as slots allow. It does nothing
-// unless the repo has opted into pickup.
+// rejection: a queued message when the agent's tab is live, otherwise, in a
+// repo that has opted into pickup, a new agent on the task's existing
+// bookmark, as slots allow. Without pickup the user is told to restart it.
 func (d *Daemon) ReturnRejected(root string) error {
 	repo, err := ws.Open(d.R, d.Store, root)
 	if err != nil {
 		return err
-	}
-	if repo.JJ.Config("ai-ws.pickup") != "true" {
-		return nil
 	}
 	tasks := td.TD{R: d.R, Dir: repo.Root}
 	open, err := tasks.Open()
@@ -143,6 +140,16 @@ func (d *Daemon) ReturnRejected(root string) error {
 		}
 	}
 	if len(waiting) == 0 {
+		return errors.Join(failed...)
+	}
+	if repo.JJ.Config("ai-ws.pickup") != "true" {
+		for _, w := range waiting {
+			bookmark := w.task.Label("bookmark")
+			repo.Notify(bookmark, w.task.ID+" rejected, and its agent is gone; restart it with 'ai-ws task "+w.task.ID+"'", "request")
+			if err := w.mark(); err != nil {
+				failed = append(failed, fmt.Errorf("%s: %w", w.task.ID, err))
+			}
+		}
 		return errors.Join(failed...)
 	}
 	// Tasks waiting for a relaunch have no agent, so they don't count against
