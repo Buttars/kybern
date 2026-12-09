@@ -313,12 +313,18 @@ func showLog(args []string) {
 	}
 }
 
-// sessionExec runs `AGENT -- COMMAND...`: opencode COMMAND opening a new
-// session created in AGENT, since opencode has no flag that picks the agent
-// a session starts in.
+// sessionExec runs `[--record TASK] AGENT -- COMMAND...`: opencode COMMAND
+// opening a new session created in AGENT (opencode's default when ""),
+// since opencode has no flag that picks the agent a session starts in. With
+// --record the session's ID is recorded as TASK's, so restarting TASK
+// resumes it.
 func sessionExec(args []string) {
+	var task string
+	if len(args) >= 2 && args[0] == "--record" {
+		task, args = args[1], args[2:]
+	}
 	if len(args) < 3 || args[1] != "--" {
-		fmt.Fprintln(os.Stderr, "usage: ai-ws session-exec AGENT -- COMMAND...")
+		fmt.Fprintln(os.Stderr, "usage: ai-ws session-exec [--record TASK] AGENT -- COMMAND...")
 		os.Exit(2)
 	}
 	cwd, err := os.Getwd()
@@ -328,6 +334,16 @@ func sessionExec(args []string) {
 	id, err := ws.NewOpencodeSession(run.Exec{}, args[2], args[0], cwd)
 	if err != nil {
 		fail(err)
+	}
+	if task != "" {
+		repo, err := ws.Open(run.Exec{}, state.Default(), cwd)
+		if err == nil {
+			err = repo.Store.SaveSession(repo.Root, task, state.Session{Harness: "opencode", ID: id})
+		}
+		if err != nil {
+			// The session still runs; only a later restart loses it.
+			fmt.Fprintln(os.Stderr, "ai-ws: recording the session:", err)
+		}
 	}
 	path, err := exec.LookPath(args[2])
 	if err != nil {

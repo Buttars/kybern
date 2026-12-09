@@ -15,8 +15,8 @@ COMMANDS
                            with a dependency not in review or closed (a plan task:
                            not closed), and for an epic none of whose open children could
                            start (each child is listed with what stops it). A task whose
-                           agent is gone gets a new one on its bookmark (and is
-                           unblocked). --no-focus leaves focus where it is (W in td
+                           agent is gone gets one back on its bookmark (and is
+                           unblocked), resuming its session where the harness can. --no-focus leaves focus where it is (W in td
                            monitor uses it)
   ai-ws land NAME          recovery: retry landing NAME after a refusal that names this
                            command (approval queues it for watchd otherwise). Moves NAME
@@ -82,8 +82,10 @@ HOW IT FITS TOGETHER
   their tasks are closed.
 
   In every repo ai-ws knows, watchd also returns a rejected task's review comments to
-  its agent, and blocks a task whose agent is gone ("agent gone") or whose stacked
-  bookmark a rebase left conflicted (naming the files). ai-ws task ID restarts it.
+  its agent, and blocks a task whose agent is gone ("agent gone"), rejected or not,
+  or whose stacked bookmark a rebase left conflicted (naming the files). A tab you
+  closed is never reopened: ai-ws task ID restarts the task, resuming its claude or
+  opencode session, with any review comments it missed.
 
 VALIDATION (validate label)
   A task labelled validate is validated when it enters review: watchd labels it
@@ -117,7 +119,6 @@ UNATTENDED PICKUP (ai-ws pickup on)
     applied only in repos with pickup on.
   - hold keeps a specified task from starting until you remove the label; td defer
     parks it until a date.
-  - A rejected task whose agent is gone gets a new agent on the same bookmark.
   - A task naming an agent: that is not configured, or more than one, counts as not
     specified: it gets needs-info and a comment naming the agent.
 
