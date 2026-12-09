@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/herdr"
 	"github.com/Buttars/kybern/internal/jj"
 	"github.com/Buttars/kybern/internal/pickup"
@@ -95,8 +96,11 @@ type Launch struct {
 	// work. Empty means trunk().
 	On             string
 	HerdrWorkspace string
-	Agent          string
-	Focus          bool
+	// Harness is the harness command ($HERDR_AGENT); Config says how it
+	// starts a session in the task's agent.
+	Harness string
+	Config  config.Config
+	Focus   bool
 	// NoWait queues the opening prompt for watchd at once instead of waiting
 	// up to AgentWait for the agent.
 	NoWait bool
@@ -113,14 +117,14 @@ func OpeningPrompt(task, bookmark string) string {
 
 // startable refuses a task that already has an agent, is past open, or is not
 // specified. Unlike ready, --force does not override it.
-func startable(t td.Task) error {
+func startable(t td.Task, known []string) error {
 	if b := t.Label("bookmark"); b != "" {
 		return fmt.Errorf("%s already has agent %s; press o in td monitor or run td-review go %s to reach it", t.ID, b, t.ID)
 	}
 	if t.Status != "open" {
 		return fmt.Errorf("%s is %s; only open tasks can be started", t.ID, t.Status)
 	}
-	if missing := pickup.Missing(t); len(missing) > 0 {
+	if missing := pickup.Missing(t, known); len(missing) > 0 {
 		return fmt.Errorf("%s is missing its %s; add them with td update %s", t.ID, strings.Join(missing, " and "), t.ID)
 	}
 	return nil
@@ -188,16 +192,25 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	known := l.Config.Known(HarnessName(l.Harness))
 	if b := task.Label("bookmark"); b != "" && task.Status != "closed" && task.Status != "in_review" {
 		if alive, err := r.AgentAlive(b); err != nil || alive {
 			if err == nil {
-				err = startable(task)
+				err = startable(task, known)
 			}
 			return "", err
 		}
-		return b, r.restart(tasks, task, b, l.Agent)
+		agent, err := r.TaskCommand(l.Config, l.Harness, task)
+		if err != nil {
+			return "", err
+		}
+		return b, r.restart(tasks, task, b, agent)
 	}
-	if err := startable(task); err != nil {
+	if err := startable(task, known); err != nil {
+		return "", err
+	}
+	agent, err := r.TaskCommand(l.Config, l.Harness, task)
+	if err != nil {
 		return "", err
 	}
 	if !l.Force {
@@ -239,7 +252,7 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return name, err
 	}
 	label := r.TabLabel(name)
-	if err := r.Herdr.OpenAgentTab(r.where(l.HerdrWorkspace), dir, label, l.Agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
+	if err := r.Herdr.OpenAgentTab(r.where(l.HerdrWorkspace), dir, label, agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
 		return name, err
 	}
 	if l.NoWait {

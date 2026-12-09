@@ -62,6 +62,10 @@ func main() {
 		agentExec(cfg, args[1:])
 		return
 	}
+	if args[0] == "session-exec" {
+		sessionExec(args[1:])
+		return
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		fail(err)
@@ -97,7 +101,7 @@ func main() {
 		}
 		// With watchd running, it delivers the opening prompt once the agent
 		// is up, so the caller (td monitor's W) isn't held for it.
-		l := ws.Launch{HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: repo.AgentCommand(cfg, ws.DefaultAgent()), Focus: true, NoWait: repo.Store.Held("watchd")}
+		l := ws.Launch{HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Harness: ws.DefaultAgent(), Config: cfg, Focus: true, NoWait: repo.Store.Held("watchd")}
 		// Flags may come before the ID: td runs TD_SEND_COMMAND with the ID
 		// appended, after any flags the command carries.
 		for rest := args[1:]; len(rest) > 0; rest = rest[1:] {
@@ -275,4 +279,27 @@ func showLog(args []string) {
 		}
 		time.Sleep(time.Second)
 	}
+}
+
+// sessionExec runs `AGENT -- COMMAND...`: opencode COMMAND opening a new
+// session created in AGENT, since opencode has no flag that picks the agent
+// a session starts in.
+func sessionExec(args []string) {
+	if len(args) < 3 || args[1] != "--" {
+		fmt.Fprintln(os.Stderr, "usage: ai-ws session-exec AGENT -- COMMAND...")
+		os.Exit(2)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		fail(err)
+	}
+	id, err := ws.NewOpencodeSession(run.Exec{}, args[2], args[0], cwd)
+	if err != nil {
+		fail(err)
+	}
+	path, err := exec.LookPath(args[2])
+	if err != nil {
+		fail(err)
+	}
+	fail(syscall.Exec(path, append(args[2:], "--session", id), os.Environ()))
 }

@@ -178,7 +178,7 @@ type returner struct {
 	d     *Daemon
 	repo  *ws.Repo
 	tasks td.TD
-	agent string
+	cfg   *config.Config
 }
 
 // relaunch is a rejected task whose agent is gone, waiting for a slot.
@@ -250,20 +250,25 @@ func (r *returner) task(t td.Task) (*relaunch, error) {
 // relaunch starts a new agent on a waiting task's bookmark and reports whether
 // it took a slot.
 func (r *returner) relaunch(w relaunch) (bool, error) {
-	if r.agent == "" {
+	if r.cfg == nil {
 		cfg, err := config.Load()
 		if err != nil {
 			return false, err
 		}
-		r.agent = r.repo.AgentCommand(cfg, ws.DefaultAgent())
+		r.cfg = &cfg
+	}
+	bookmark := w.task.Label("bookmark")
+	agent, err := r.repo.TaskCommand(*r.cfg, ws.DefaultAgent(), w.task)
+	if err != nil {
+		r.repo.Notify(bookmark, w.task.ID+" rejected, but "+err.Error()+"; no agent started", "request")
+		return false, w.mark()
 	}
 	if w.tab != "" {
 		if err := r.repo.Herdr.CloseTab(w.tab); err != nil {
 			return false, err
 		}
 	}
-	bookmark := w.task.Label("bookmark")
-	err := r.repo.Relaunch(w.task.ID, bookmark, r.agent, ws.OpeningPrompt(w.task.ID, bookmark)+" "+w.note)
+	err = r.repo.Relaunch(w.task.ID, bookmark, agent, ws.OpeningPrompt(w.task.ID, bookmark)+" "+w.note)
 	if errors.Is(err, ws.ErrNoBookmark) {
 		r.repo.Notify(bookmark, w.task.ID+" rejected, but bookmark "+bookmark+" is gone; no agent started", "request")
 		return false, w.mark()

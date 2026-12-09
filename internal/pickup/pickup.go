@@ -17,8 +17,29 @@ const (
 	NeedsInfo = "needs-info"
 )
 
-// Missing names the fields a task needs before it is specified.
-func Missing(t td.Task) []string {
+// Agent is the agent a task's session runs in: its agent: label, else plan
+// for an epic and build for anything else. labels lists every agent: label,
+// so a caller can refuse a task that names more than one.
+func Agent(t td.Task) (name string, labels []string) {
+	for _, l := range t.Labels {
+		if v, ok := strings.CutPrefix(l, "agent:"); ok {
+			labels = append(labels, v)
+		}
+	}
+	switch {
+	case len(labels) > 0:
+		return labels[0], labels
+	case t.Type == "epic":
+		return "plan", nil
+	}
+	return "build", nil
+}
+
+// Missing names what a task needs before it is specified: a description,
+// acceptance criteria, and, when it names an agent, a single one of known.
+// An unnamed default agent need not be known: without settings for it the
+// harness starts in its own default.
+func Missing(t td.Task, known []string) []string {
 	var m []string
 	if strings.TrimSpace(t.Description) == "" {
 		m = append(m, "description")
@@ -26,22 +47,42 @@ func Missing(t td.Task) []string {
 	if strings.TrimSpace(t.Acceptance) == "" {
 		m = append(m, "acceptance criteria")
 	}
+	if a := AgentMissing(t, known); a != "" {
+		m = append(m, a)
+	}
 	return m
 }
 
-func Specified(t td.Task) bool { return len(Missing(t)) == 0 }
+// AgentMissing is Missing's agent check alone: "" unless t names more than
+// one agent, or one that is not in known.
+func AgentMissing(t td.Task, known []string) string {
+	name, labels := Agent(t)
+	switch {
+	case len(labels) > 1:
+		return "a single agent: label in place of agent:" + strings.Join(labels, ", agent:")
+	case len(labels) == 1 && !slices.Contains(known, name):
+		configured := "none are configured"
+		if len(known) > 0 {
+			configured = "configured: " + strings.Join(known, ", ")
+		}
+		return "a configured agent in place of agent:" + name + " (" + configured + ")"
+	}
+	return ""
+}
+
+func Specified(t td.Task, known []string) bool { return len(Missing(t, known)) == 0 }
 
 // Eligible returns the tasks an agent may pick up, by priority then age.
 // tasks must include closed ones so dependencies can be resolved; deps maps a
-// task ID to the IDs it depends on.
-func Eligible(tasks []td.Task, deps map[string][]string, now time.Time) []td.Task {
+// task ID to the IDs it depends on; known are the configured agents.
+func Eligible(tasks []td.Task, deps map[string][]string, known []string, now time.Time) []td.Task {
 	status := make(map[string]string, len(tasks))
 	for _, t := range tasks {
 		status[t.ID] = t.Status
 	}
 	var out []td.Task
 	for _, t := range tasks {
-		if t.Status != "open" || t.Type == "epic" || !Specified(t) ||
+		if t.Status != "open" || t.Type == "epic" || !Specified(t, known) ||
 			slices.Contains(t.Labels, NeedsInfo) || t.Label("bookmark") != "" {
 			continue
 		}
@@ -111,11 +152,11 @@ type Action struct {
 // NeedsInfoActions labels open, unspecified tasks that an agent could
 // otherwise pick up, and unlabels them once specified. The label records that
 // the comment was posted, so a task is never commented on twice.
-func NeedsInfoActions(tasks []td.Task) []Action {
+func NeedsInfoActions(tasks []td.Task, known []string) []Action {
 	var out []Action
 	for _, t := range tasks {
 		labelled := slices.Contains(t.Labels, NeedsInfo)
-		missing := Missing(t)
+		missing := Missing(t, known)
 		switch {
 		case labelled && len(missing) == 0:
 			out = append(out, Action{ID: t.ID})

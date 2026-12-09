@@ -75,7 +75,7 @@ func TestEligibleConditions(t *testing.T) {
 					tasks = append(tasks, td.Task{ID: id, Status: status})
 				}
 			}
-			got := slices.Contains(ids(Eligible(tasks, deps, now)), "x")
+			got := slices.Contains(ids(Eligible(tasks, deps, nil, now)), "x")
 			if got != tt.want {
 				t.Errorf("eligible = %v, want %v", got, tt.want)
 			}
@@ -113,7 +113,7 @@ func TestEligibleOrder(t *testing.T) {
 		at("p1", "P1", "2026-12-05T00:00:00Z"),
 	}
 	want := []string{"p0", "p1", "p2-old", "p2-new", "none"}
-	if got := ids(Eligible(tasks, nil, now)); !slices.Equal(got, want) {
+	if got := ids(Eligible(tasks, nil, nil, now)); !slices.Equal(got, want) {
 		t.Fatalf("order = %v, want %v", got, want)
 	}
 }
@@ -137,7 +137,7 @@ func TestNeedsInfoActions(t *testing.T) {
 		skipped("closed", func(t *td.Task) { t.Status = "closed" }),
 	}
 
-	got := NeedsInfoActions(tasks)
+	got := NeedsInfoActions(tasks, nil)
 	if len(got) != 2 || got[0].ID != "bare" || got[1].ID != "no-ac" || !got[0].Add || !got[1].Add {
 		t.Fatalf("actions = %+v, want add on bare and no-ac", got)
 	}
@@ -150,12 +150,12 @@ func TestNeedsInfoActions(t *testing.T) {
 	for i := range tasks[:2] {
 		tasks[i].Labels = append(tasks[i].Labels, NeedsInfo)
 	}
-	if got := NeedsInfoActions(tasks); len(got) != 0 {
+	if got := NeedsInfoActions(tasks, nil); len(got) != 0 {
 		t.Fatalf("second poll = %+v, want no actions", got)
 	}
 
 	tasks[1].Acceptance = "- done"
-	if got := NeedsInfoActions(tasks); len(got) != 1 || got[0] != (Action{ID: "no-ac"}) {
+	if got := NeedsInfoActions(tasks, nil); len(got) != 1 || got[0] != (Action{ID: "no-ac"}) {
 		t.Fatalf("after filling in = %+v, want removal from no-ac", got)
 	}
 }
@@ -196,5 +196,55 @@ func TestApply(t *testing.T) {
 	}
 	if !slices.Equal(calls, want) {
 		t.Fatalf("calls = %q, want the label rolled back so the next poll retries", calls)
+	}
+}
+
+func TestAgent(t *testing.T) {
+	epic := task("e")
+	epic.Type = "epic"
+	labelled := task("l")
+	labelled.Labels = []string{"hold", "agent:plan"}
+	labelledEpic := epic
+	labelledEpic.Labels = []string{"agent:build"}
+	for _, c := range []struct {
+		t    td.Task
+		want string
+	}{{task("t"), "build"}, {epic, "plan"}, {labelled, "plan"}, {labelledEpic, "build"}} {
+		if got, _ := Agent(c.t); got != c.want {
+			t.Errorf("Agent(%s %v) = %q, want %q", c.t.Type, c.t.Labels, got, c.want)
+		}
+	}
+}
+
+func TestMissingAgent(t *testing.T) {
+	known := []string{"build", "plan"}
+	with := func(labels ...string) td.Task {
+		x := task("x")
+		x.Labels = labels
+		return x
+	}
+	for _, c := range []struct {
+		t     td.Task
+		known []string
+		want  string
+	}{
+		{with(), nil, ""},
+		{with("agent:plan"), known, ""},
+		{with("agent:review"), known, "a configured agent in place of agent:review (configured: build, plan)"},
+		{with("agent:plan"), nil, "a configured agent in place of agent:plan (none are configured)"},
+		{with("agent:plan", "agent:build"), known, "a single agent: label in place of agent:plan, agent:build"},
+	} {
+		got := Missing(c.t, c.known)
+		if c.want == "" && len(got) != 0 || c.want != "" && !slices.Equal(got, []string{c.want}) {
+			t.Errorf("Missing(%v, %v) = %q, want %q", c.t.Labels, c.known, got, c.want)
+		}
+	}
+	bad := with("agent:review")
+	if got := ids(Eligible([]td.Task{bad, with("agent:plan")}, nil, known, now)); !slices.Equal(got, []string{"x"}) || Specified(bad, known) {
+		t.Fatalf("Eligible = %v; an unknown agent must not be eligible", got)
+	}
+	acts := NeedsInfoActions([]td.Task{bad}, known)
+	if len(acts) != 1 || !acts[0].Add || !strings.Contains(acts[0].Comment, "agent:review") {
+		t.Fatalf("actions = %+v, want needs-info naming agent:review", acts)
 	}
 }

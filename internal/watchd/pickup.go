@@ -63,7 +63,13 @@ func (d *Daemon) PickupRepo(root string) error {
 	if err != nil {
 		return err
 	}
-	if actions := pickup.NeedsInfoActions(all); len(actions) > 0 {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	harness := ws.DefaultAgent()
+	known := cfg.Known(ws.HarnessName(harness))
+	if actions := pickup.NeedsInfoActions(all, known); len(actions) > 0 {
 		if err := pickup.Apply(tasks, actions); err != nil {
 			return err
 		}
@@ -78,20 +84,15 @@ func (d *Daemon) PickupRepo(root string) error {
 	now := time.Now()
 	// Eligible without deps narrows the tasks worth a `td dep` call each.
 	deps := map[string][]string{}
-	for _, t := range pickup.Eligible(all, nil, now) {
+	for _, t := range pickup.Eligible(all, nil, known, now) {
 		if deps[t.ID], err = tasks.Deps(t.ID); err != nil {
 			return err
 		}
 	}
-	eligible := pickup.Eligible(all, deps, now)
+	eligible := pickup.Eligible(all, deps, known, now)
 	if len(eligible) == 0 {
 		return nil
 	}
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-	agent := repo.AgentCommand(cfg, ws.DefaultAgent())
 	byID := make(map[string]td.Task, len(all))
 	for _, t := range all {
 		byID[t.ID] = t
@@ -111,7 +112,7 @@ func (d *Daemon) PickupRepo(root string) error {
 		}
 		// Eligible has just applied the checks Force skips, so repeating them
 		// would only cost another td list and td dep per launch.
-		name, err := repo.Launch(tasks, ws.Launch{Task: t.ID, On: on, Agent: agent, NoWait: true, Force: true})
+		name, err := repo.Launch(tasks, ws.Launch{Task: t.ID, On: on, Harness: harness, Config: cfg, NoWait: true, Force: true})
 		if err != nil && name == "" {
 			// Nothing was labelled, so the task stays eligible; going on to
 			// the next keeps one bad task from starving the rest.

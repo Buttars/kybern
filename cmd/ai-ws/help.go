@@ -5,8 +5,8 @@ const help = `ai-ws: one jj workspace per coding agent, landed through td review
 COMMANDS
   ai-ws task ID [--on BOOKMARK] [--no-focus] [--force]
                            add workspace ../<repo>-NAME for td task ID and open a herdr
-                           tab running the agent ($HERDR_AGENT, default claude) with
-                           TD_TASK=ID, told to work it. NAME is a slug of the title (at
+                           tab running a session of $HERDR_AGENT (default claude) in the
+                           task's agent (see AGENTS) with TD_TASK=ID, told to work it. NAME is a slug of the title (at
                            most 30 characters, -2, -3 on collisions); the task gets
                            bookmark:NAME. Builds on BOOKMARK, or trunk(). Refused for a
                            task that is not open or lacks a description or acceptance
@@ -74,6 +74,17 @@ UNATTENDED PICKUP (ai-ws pickup on)
   - hold keeps a specified task from starting until you remove the label; td defer
     parks it until a date.
   - A rejected task whose agent is gone gets a new agent on the same bookmark.
+  - A task naming an agent: that is not configured, or more than one, counts as not
+    specified: it gets needs-info and a comment naming the agent.
+
+AGENTS (agent:NAME label)
+  Each task's session starts in one agent: the one its agent:NAME label names, else
+  plan for an epic and build for anything else. ai.ws.agents (Nix) says how each
+  harness starts it: claude gets the listed arguments (--permission-mode plan), and an
+  opencode session is created in the agent and then opened (ai-ws session-exec), since
+  opencode has no flag for it. A default agent with no settings for the harness starts
+  the harness as it is; a named one that is missing is refused, as is more than one
+  agent: label. ai-ws NAME, which has no task, starts the harness as it is.
 
 SETUP, ON EACH MACHINE
   1. Switch to a configuration that includes the ai capability, then open a new shell
@@ -122,7 +133,7 @@ AGENT GITHUB ACCOUNT (optional)
   token they started with.
 
 FILES
-  ~/.config/ai-ws/config.json   written by home-manager (agent token files)
+  ~/.config/ai-ws/config.json   written by home-manager (agent token files, agents)
   ~/.local/state/ai-ws/         followed PRs, waiting bookmarks, queued agent
                                 messages, locks, cached account lookups
   ~/.local/state/ai-ws/ai-ws.log  the debug log (trimmed past 1 MB)
