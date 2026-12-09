@@ -215,7 +215,7 @@ func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 	if err := r.allowEnv(dir); err != nil {
 		return err
 	}
-	return r.Herdr.OpenAgentTab(herdrWorkspace, dir, r.TabLabel(name), agent, nil, true)
+	return r.Herdr.OpenAgentTab(r.where(herdrWorkspace), dir, r.TabLabel(name), agent, nil, true)
 }
 
 // allowEnv trusts a new workspace's .envrc and devenv.nix so its dev shell

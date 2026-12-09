@@ -62,6 +62,17 @@ func TestPickupStartsUpToMaxAgentsByPriority(t *testing.T) {
 	}
 }
 
+func TestPickupOpensTabsInHerdrWorkspace(t *testing.T) {
+	e, d := pickupEnv(t)
+	e.JJ("config", "set", "--repo", "ai-ws.herdr-workspace", "agents")
+	e.HerdrWorkspaces = map[string]string{"agents": "w9"}
+	e.Tasks = []td.Task{spec("td-1", "One", "open", "P2")}
+	d.CheckAgents()
+	if got := e.Called("herdr", "tab create"); len(got) != 1 || !strings.Contains(got[0], "--workspace w9 ") {
+		t.Fatalf("tab create = %v", got)
+	}
+}
+
 func TestPickupMaxAgentsConfig(t *testing.T) {
 	e, d := pickupEnv(t)
 	e.JJ("config", "set", "--repo", "ai-ws.max-agents", "1")

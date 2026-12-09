@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"ai-ws/internal/herdr"
 	"ai-ws/internal/jj"
 	"ai-ws/internal/pickup"
 	"ai-ws/internal/state"
@@ -237,7 +238,7 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return name, err
 	}
 	label := r.TabLabel(name)
-	if err := r.Herdr.OpenAgentTab(l.HerdrWorkspace, dir, label, l.Agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
+	if err := r.Herdr.OpenAgentTab(r.where(l.HerdrWorkspace), dir, label, l.Agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
 		return name, err
 	}
 	if l.NoWait {
@@ -298,10 +299,19 @@ func (r *Repo) Relaunch(task, name, agent, text string) error {
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return err
 	}
-	if err := r.Herdr.OpenAgentTab("", dir, r.TabLabel(name), agent, []string{"TD_TASK=" + task}, false); err != nil {
+	if err := r.Herdr.OpenAgentTab(r.where(""), dir, r.TabLabel(name), agent, []string{"TD_TASK=" + task}, false); err != nil {
 		return err
 	}
 	return r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: text})
+}
+
+// where is the herdr workspace for a new agent tab: the repo's
+// ai-ws.herdr-workspace when set, else id, else the focused one.
+func (r *Repo) where(id string) herdr.Where {
+	if label := r.JJ.Config("ai-ws.herdr-workspace"); label != "" {
+		return herdr.Where{Label: label}
+	}
+	return herdr.Where{ID: id}
 }
 
 // prompt gives a freshly started agent its first prompt. Until herdr reports

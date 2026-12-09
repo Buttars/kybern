@@ -87,6 +87,10 @@ PER-REPO SETTINGS (jj config set --repo KEY VALUE)
   ai-ws.land = push        push to trunk instead of opening a PR (default: pr)
   ai-ws.pickup = true      let watchd start agents on tasks on its own (default: off);
                            set it with ai-ws pickup on, which also registers the repo
+  ai-ws.herdr-workspace = LABEL
+                           open every new agent tab (ai-ws NAME, ai-ws task, watchd) in the
+                           herdr workspace labelled LABEL, creating it when missing
+                           (default: the workspace ai-ws runs in, else the focused one)
   ai-ws.max-agents = N     most agents watchd keeps working on the repo's tasks
                            (default 2); agents waiting on a blocked or in-review task
                            stay open but don't count

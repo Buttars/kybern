@@ -306,6 +306,66 @@ func TestLaunchFocus(t *testing.T) {
 	}
 }
 
+func TestLaunchHerdrWorkspace(t *testing.T) {
+	t.Run("unset uses the caller's workspace", func(t *testing.T) {
+		e := testrepo.New(t)
+		e.HerdrWorkspaces = map[string]string{"agents": "w9"}
+		e.Tasks = []td.Task{spec("td-1", "Thing")}
+		launch(t, e, ws.Launch{Task: "td-1", Agent: "claude", HerdrWorkspace: "w1"})
+		if tabs := e.Called("herdr", "tab create"); len(tabs) != 1 || !strings.Contains(tabs[0], "--workspace w1 ") {
+			t.Fatalf("tab create = %v", tabs)
+		}
+	})
+	t.Run("set overrides the caller's workspace", func(t *testing.T) {
+		e := testrepo.New(t)
+		e.JJ("config", "set", "--repo", "ai-ws.herdr-workspace", "agents")
+		e.HerdrWorkspaces = map[string]string{"agents": "w9", "other": "w1"}
+		e.Tasks = []td.Task{spec("td-1", "Thing")}
+		launch(t, e, ws.Launch{Task: "td-1", Agent: "claude", HerdrWorkspace: "w1"})
+		if tabs := e.Called("herdr", "tab create"); len(tabs) != 1 || !strings.Contains(tabs[0], "--workspace w9 ") {
+			t.Fatalf("tab create = %v", tabs)
+		}
+		if got := e.Called("herdr", "workspace create"); len(got) != 0 {
+			t.Fatalf("workspace create = %v", got)
+		}
+	})
+	t.Run("missing workspace is created and its tab used", func(t *testing.T) {
+		e := testrepo.New(t)
+		e.JJ("config", "set", "--repo", "ai-ws.herdr-workspace", "agents")
+		e.Tasks = []td.Task{spec("td-1", "Thing")}
+		name := launch(t, e, ws.Launch{Task: "td-1", Agent: "claude"})
+		created := e.Called("herdr", "workspace create")
+		if len(created) != 1 || !strings.Contains(created[0], "--label agents") || !strings.Contains(created[0], "--env TD_TASK=td-1") || !strings.Contains(created[0], "--no-focus") {
+			t.Fatalf("workspace create = %v", created)
+		}
+		if tabs := e.Called("herdr", "tab create"); len(tabs) != 0 {
+			t.Fatalf("tab create = %v, want the workspace's own tab", tabs)
+		}
+		label := e.Repo().TabLabel(name)
+		if got := e.Called("herdr", "tab rename"); len(got) != 1 || !strings.HasSuffix(got[0], label) {
+			t.Fatalf("tab rename = %v", got)
+		}
+		if got := e.Called("herdr", "pane run p:w:agents:root claude"); len(got) != 1 {
+			t.Fatalf("pane run = %v", e.Called("herdr", "pane run"))
+		}
+		if got := e.Called("herdr", "agent prompt p:"+label); len(got) != 1 {
+			t.Fatalf("agent prompt = %v", e.Called("herdr", "agent prompt"))
+		}
+	})
+	t.Run("relaunch uses it too", func(t *testing.T) {
+		e := testrepo.New(t)
+		e.JJ("config", "set", "--repo", "ai-ws.herdr-workspace", "agents")
+		e.HerdrWorkspaces = map[string]string{"agents": "w9"}
+		e.Workspace("thing", "master", "t.txt", "t\n")
+		if err := e.Repo().Relaunch("td-1", "thing", "claude", "go"); err != nil {
+			t.Fatal(err)
+		}
+		if tabs := e.Called("herdr", "tab create"); len(tabs) != 1 || !strings.Contains(tabs[0], "--workspace w9 ") {
+			t.Fatalf("tab create = %v", tabs)
+		}
+	})
+}
+
 func TestLaunchRestartsTaskWhoseAgentIsGone(t *testing.T) {
 	e := testrepo.New(t)
 	e.Workspace("thing", "master", "t.txt", "t\n")

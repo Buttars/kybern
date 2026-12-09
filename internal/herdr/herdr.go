@@ -123,40 +123,64 @@ func (h Herdr) Notify(title, body, sound string) {
 	_, _ = h.out("notification", "show", title, "--body", body, "--sound", sound)
 }
 
-// OpenAgentTab opens a tab labelled label in dir, in the given herdr workspace
-// (or the focused one), and starts agent in it with env (KEY=VALUE) set.
-func (h Herdr) OpenAgentTab(workspace, dir, label, agent string, env []string, focus bool) error {
-	if workspace == "" {
-		out, err := h.out("workspace", "list")
+// Where picks the herdr workspace a new tab opens in: the one labelled Label,
+// created when missing, else the one with ID, else the focused one.
+type Where struct {
+	ID    string
+	Label string
+}
+
+type workspace struct {
+	ID      string `json:"workspace_id"`
+	Label   string `json:"label"`
+	Focused bool   `json:"focused"`
+}
+
+func (h Herdr) workspaces() ([]workspace, error) {
+	out, err := h.out("workspace", "list")
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Workspaces []workspace `json:"workspaces"`
+	}
+	if err := h.decode(out, &res, "workspace list"); err != nil {
+		return nil, err
+	}
+	return res.Workspaces, nil
+}
+
+func focusArg(focus bool) string {
+	if focus {
+		return "--focus"
+	}
+	return "--no-focus"
+}
+
+// OpenAgentTab opens a tab labelled label in dir, in the herdr workspace where
+// picks, and starts agent in it with env (KEY=VALUE) set.
+func (h Herdr) OpenAgentTab(where Where, dir, label, agent string, env []string, focus bool) error {
+	if where.Label != "" || where.ID == "" {
+		all, err := h.workspaces()
 		if err != nil {
 			return err
 		}
-		var res struct {
-			Workspaces []struct {
-				ID      string `json:"workspace_id"`
-				Focused bool   `json:"focused"`
-			} `json:"workspaces"`
-		}
-		if err := h.decode(out, &res, "workspace list"); err != nil {
-			return err
-		}
-		for _, w := range res.Workspaces {
-			if w.Focused {
-				workspace = w.ID
+		where.ID = ""
+		for _, w := range all {
+			if where.Label != "" && w.Label == where.Label || where.Label == "" && w.Focused {
+				where.ID = w.ID
 				break
 			}
 		}
+		if where.ID == "" && where.Label != "" {
+			return h.createAgentWorkspace(where.Label, dir, label, agent, env, focus)
+		}
 	}
-	args := []string{"tab", "create", "--workspace", workspace, "--cwd", dir, "--label", label}
+	args := []string{"tab", "create", "--workspace", where.ID, "--cwd", dir, "--label", label}
 	for _, kv := range env {
 		args = append(args, "--env", kv)
 	}
-	if focus {
-		args = append(args, "--focus")
-	} else {
-		args = append(args, "--no-focus")
-	}
-	out, err := h.out(args...)
+	out, err := h.out(append(args, focusArg(focus))...)
 	if err != nil {
 		return err
 	}
@@ -166,6 +190,35 @@ func (h Herdr) OpenAgentTab(workspace, dir, label, agent string, env []string, f
 		} `json:"root_pane"`
 	}
 	if err := h.decode(out, &res, "tab create"); err != nil {
+		return err
+	}
+	_, err = h.out("pane", "run", res.RootPane.ID, agent)
+	return err
+}
+
+// createAgentWorkspace creates herdr workspace wsLabel and starts agent in the
+// tab it comes with, which would otherwise be left as an idle shell.
+func (h Herdr) createAgentWorkspace(wsLabel, dir, label, agent string, env []string, focus bool) error {
+	args := []string{"workspace", "create", "--label", wsLabel, "--cwd", dir}
+	for _, kv := range env {
+		args = append(args, "--env", kv)
+	}
+	out, err := h.out(append(args, focusArg(focus))...)
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Tab struct {
+			ID string `json:"tab_id"`
+		} `json:"tab"`
+		RootPane struct {
+			ID string `json:"pane_id"`
+		} `json:"root_pane"`
+	}
+	if err := h.decode(out, &res, "workspace create"); err != nil {
+		return err
+	}
+	if _, err := h.out("tab", "rename", res.Tab.ID, label); err != nil {
 		return err
 	}
 	_, err = h.out("pane", "run", res.RootPane.ID, agent)

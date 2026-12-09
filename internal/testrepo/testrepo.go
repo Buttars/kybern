@@ -44,7 +44,10 @@ type Env struct {
 	// Agents maps a tab label to the agent status there; the tab exists while
 	// the key does, and an empty status is a tab with no agent.
 	Agents map[string]string
-	PRs    map[int]*FakePR
+	// HerdrWorkspaces maps a herdr workspace label to its id; workspace
+	// create adds to it.
+	HerdrWorkspaces map[string]string
+	PRs             map[int]*FakePR
 	// AgentAccount is the login `gh api user` reports (default "agentbot").
 	AgentAccount string
 	// Tasks is the fake td database.
@@ -262,6 +265,28 @@ func (e *Env) herdr(args []string) (string, error) {
 			e.Agents[label] = ""
 		}
 		return result(map[string]any{"root_pane": map[string]string{"pane_id": "p:" + label}})
+	case "workspace list":
+		var list []map[string]any
+		for label, id := range e.HerdrWorkspaces {
+			list = append(list, map[string]any{"workspace_id": id, "label": label, "focused": false})
+		}
+		return result(map[string]any{"workspaces": list})
+	case "workspace create":
+		label := args[slices.Index(args, "--label")+1]
+		if e.HerdrWorkspaces == nil {
+			e.HerdrWorkspaces = map[string]string{}
+		}
+		id := "w:" + label
+		e.HerdrWorkspaces[label] = id
+		e.Agents[id+":root"] = ""
+		return result(map[string]any{"tab": map[string]string{"tab_id": "t:" + id + ":root"}, "root_pane": map[string]string{"pane_id": "p:" + id + ":root"}})
+	case "tab rename":
+		from := strings.TrimPrefix(args[2], "t:")
+		delete(e.Agents, from)
+		e.Agents[args[3]] = "idle"
+		if e.LateAgents {
+			e.Agents[args[3]] = ""
+		}
 	case "tab close":
 		delete(e.Agents, strings.TrimPrefix(args[2], "t:"))
 	case "agent prompt":
