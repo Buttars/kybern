@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,7 +27,9 @@ import (
 )
 
 func usage() {
+	logx.Printf("error: usage: %q", os.Args[1:])
 	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
+	monitor.Hold("ai-ws")
 	os.Exit(2)
 }
 
@@ -93,17 +96,24 @@ func main() {
 		}
 		// With watchd running, it delivers the opening prompt once the agent
 		// is up, so the caller (td monitor's W) isn't held for it.
-		l := ws.Launch{Task: args[1], HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: repo.AgentCommand(cfg, ws.DefaultAgent()), Focus: true, NoWait: repo.Store.Held("watchd")}
-		for rest := args[2:]; len(rest) > 0; rest = rest[1:] {
+		l := ws.Launch{HerdrWorkspace: os.Getenv("HERDR_ACTIVE_WORKSPACE_ID"), Agent: repo.AgentCommand(cfg, ws.DefaultAgent()), Focus: true, NoWait: repo.Store.Held("watchd")}
+		// Flags may come before the ID: td runs TD_SEND_COMMAND with the ID
+		// appended, after any flags the command carries.
+		for rest := args[1:]; len(rest) > 0; rest = rest[1:] {
 			switch {
 			case rest[0] == "--no-focus":
 				l.Focus = false
 			case rest[0] == "--on" && len(rest) > 1:
 				l.On = rest[1]
 				rest = rest[1:]
+			case l.Task == "" && !strings.HasPrefix(rest[0], "-"):
+				l.Task = rest[0]
 			default:
 				usage()
 			}
+		}
+		if l.Task == "" {
+			usage()
 		}
 		var name string
 		if name, err = repo.Launch(td.TD{R: r, Dir: repo.Root}, l); name != "" {
