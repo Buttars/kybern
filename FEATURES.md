@@ -42,6 +42,8 @@ silently_, _contract ships_, _one source of truth_, _one pattern_.
 | Bookmark naming from the task title                                        | keep     | many agents            |                                                                                     |
 | Opening prompt, naming the plans to read                                   | keep     | one source of truth    |                                                                                     |
 | Session started in its agent (harness settings, opencode session creation) | keep     | swappable tools        | Moves into the harness adapter                                                      |
+| Harness choice (`$HERDR_AGENT`: claude or opencode)                        | redesign | swappable tools        | A setting in the config design, not an env var                                      |
+| Agent tabs in a named herdr workspace (`ai-ws.herdr-workspace`)            | redesign | swappable tools        | A multiplexer adapter setting, not a herdr-specific key                             |
 | Resume a task's harness session on restart                                 | redesign | intent and judgement   | New `resume` capability: record the session ID; resume when known, else start fresh |
 | Unattended pickup: eligibility, priority order, slots per repo             | keep     | many agents            |                                                                                     |
 | Stacking on dependencies in review                                         | keep     | keep moving            |                                                                                     |
