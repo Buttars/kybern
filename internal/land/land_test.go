@@ -379,3 +379,26 @@ func TestCommitsOffTheBookmarkRefused(t *testing.T) {
 		t.Fatalf("queued = %+v", msgs)
 	}
 }
+
+func TestApprovingAfterTheMergeLandsNothing(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+	l := lander(e)
+	if err := l.Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	e.PRs[1].State = "MERGED"
+	if err := l.Merged("w1"); err != nil {
+		t.Fatal(err)
+	}
+	e.JJ("bookmark", "delete", "w1") // gone, as GitHub's rebase merge leaves it
+	asked := len(e.Called("herdr", "notification"))
+
+	if err := l.Land("w1"); err != nil {
+		t.Fatalf("landing a merged bookmark: %v", err)
+	}
+	if got := e.Called("herdr", "notification"); len(got) != asked {
+		t.Fatalf("notified again: %v", got[asked:])
+	}
+}

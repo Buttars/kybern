@@ -307,6 +307,11 @@ func (l *Lander) Merged(name string) error {
 	if err := r.Store.DeletePR(r.Root, name); err != nil {
 		return err
 	}
+	// Approving the bookmark's last task after the merge lands it again; this
+	// tells that Land there is nothing left to do.
+	if err := r.Store.MarkLanded(r.Root, name); err != nil {
+		return err
+	}
 	l.LandWaiting(name)
 	if err := r.Remove(name); err != nil {
 		l.ask(name, "merged, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'ai-ws done "+name+"'")
