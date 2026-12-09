@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"ai-ws/internal/jj"
-	"ai-ws/internal/run"
-	"ai-ws/internal/state"
+	"github.com/Buttars/kybern/internal/jj"
+	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/state"
 )
 
 // repo fakes jj config and remotes, and counts ssh calls.

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"ai-ws/internal/td"
-	"ai-ws/internal/testrepo"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/testrepo"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 func TestSlug(t *testing.T) {

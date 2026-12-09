@@ -15,13 +15,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/logx"
-	"ai-ws/internal/monitor"
-	"ai-ws/internal/review"
-	"ai-ws/internal/run"
-	"ai-ws/internal/state"
-	"ai-ws/internal/td"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/logx"
+	"github.com/Buttars/kybern/internal/monitor"
+	"github.com/Buttars/kybern/internal/review"
+	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/td"
 )
 
 const help = `td-review: read and land the work behind td tasks.

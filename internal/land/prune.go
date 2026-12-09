@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"ai-ws/internal/gh"
-	"ai-ws/internal/jj"
-	"ai-ws/internal/state"
+	"github.com/Buttars/kybern/internal/gh"
+	"github.com/Buttars/kybern/internal/jj"
+	"github.com/Buttars/kybern/internal/state"
 )
 
 // Prune removes every ai-ws workspace whose work is done: its bookmark

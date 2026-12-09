@@ -10,11 +10,11 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"ai-ws/internal/gh"
-	"ai-ws/internal/identity"
-	"ai-ws/internal/jj"
-	"ai-ws/internal/td"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/gh"
+	"github.com/Buttars/kybern/internal/identity"
+	"github.com/Buttars/kybern/internal/jj"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 const unknown = "?"

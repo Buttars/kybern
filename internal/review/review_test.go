@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"ai-ws/internal/td"
-	"ai-ws/internal/testrepo"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/testrepo"
 )
 
 func TestTargetDir(t *testing.T) {

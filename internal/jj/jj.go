@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"ai-ws/internal/run"
+	"github.com/Buttars/kybern/internal/run"
 )
 
 // JJ runs jj in Dir, which selects the workspace.

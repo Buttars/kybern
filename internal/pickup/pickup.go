@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"ai-ws/internal/td"
+	"github.com/Buttars/kybern/internal/td"
 )
 
 const (

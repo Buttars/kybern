@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"ai-ws/internal/status"
-	"ai-ws/internal/td"
-	"ai-ws/internal/testrepo"
+	"github.com/Buttars/kybern/internal/status"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/testrepo"
 )
 
 func task(id, st, bookmark string, extra ...string) td.Task {

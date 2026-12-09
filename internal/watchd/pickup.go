@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/jj"
-	"ai-ws/internal/pickup"
-	"ai-ws/internal/td"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/jj"
+	"github.com/Buttars/kybern/internal/pickup"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 // DefaultMaxAgents is the per-repo agent limit when ai-ws.max-agents is unset.

@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"ai-ws/internal/gh"
-	"ai-ws/internal/land"
-	"ai-ws/internal/td"
-	"ai-ws/internal/testrepo"
-	"ai-ws/internal/watchd"
+	"github.com/Buttars/kybern/internal/gh"
+	"github.com/Buttars/kybern/internal/land"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/testrepo"
+	"github.com/Buttars/kybern/internal/watchd"
 )
 
 // opened lands w1 as a PR and returns the daemon following it.

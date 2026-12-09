@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"ai-ws/internal/run"
-	"ai-ws/internal/td"
+	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/td"
 )
 
 var now = time.Date(2026, 12, 5, 12, 0, 0, 0, time.Local)

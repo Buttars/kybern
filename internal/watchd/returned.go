@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/state"
-	"ai-ws/internal/td"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 const (

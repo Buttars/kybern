@@ -8,13 +8,13 @@ import (
 	"os"
 	"strings"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/gh"
-	"ai-ws/internal/identity"
-	"ai-ws/internal/jj"
-	"ai-ws/internal/run"
-	"ai-ws/internal/state"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/gh"
+	"github.com/Buttars/kybern/internal/identity"
+	"github.com/Buttars/kybern/internal/jj"
+	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 // Marker ends every PR reply an agent posts, so the watcher can tell the

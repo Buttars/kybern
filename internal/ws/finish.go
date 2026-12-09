@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"ai-ws/internal/logx"
-	"ai-ws/internal/state"
-	"ai-ws/internal/td"
+	"github.com/Buttars/kybern/internal/logx"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/td"
 )
 
 // SummaryPrefix starts the td comment an agent leaves on its tasks once its

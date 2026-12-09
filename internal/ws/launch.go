@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"ai-ws/internal/herdr"
-	"ai-ws/internal/jj"
-	"ai-ws/internal/pickup"
-	"ai-ws/internal/state"
-	"ai-ws/internal/td"
+	"github.com/Buttars/kybern/internal/herdr"
+	"github.com/Buttars/kybern/internal/jj"
+	"github.com/Buttars/kybern/internal/pickup"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/td"
 )
 
 // MaxName is the longest bookmark name a task launch derives from a title.

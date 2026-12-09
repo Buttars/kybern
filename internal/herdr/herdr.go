@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"ai-ws/internal/run"
+	"github.com/Buttars/kybern/internal/run"
 )
 
 type Herdr struct {

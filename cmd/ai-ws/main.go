@@ -15,16 +15,16 @@ import (
 	"syscall"
 	"time"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/land"
-	"ai-ws/internal/logx"
-	"ai-ws/internal/monitor"
-	"ai-ws/internal/run"
-	"ai-ws/internal/state"
-	"ai-ws/internal/status"
-	"ai-ws/internal/td"
-	"ai-ws/internal/watchd"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/land"
+	"github.com/Buttars/kybern/internal/logx"
+	"github.com/Buttars/kybern/internal/monitor"
+	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/status"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/watchd"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 func usage() {

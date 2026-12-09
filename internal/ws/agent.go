@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/identity"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/identity"
 )
 
 func DefaultAgent() string {

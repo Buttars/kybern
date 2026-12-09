@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"ai-ws/internal/run"
+	"github.com/Buttars/kybern/internal/run"
 )
 
 // TD runs td in Dir, which selects the task database.

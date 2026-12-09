@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"ai-ws/internal/state"
-	"ai-ws/internal/testrepo"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/testrepo"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 func exists(path string) bool {

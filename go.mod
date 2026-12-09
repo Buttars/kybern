@@ -1,3 +1,3 @@
-module ai-ws
+module github.com/Buttars/kybern
 
 go 1.24

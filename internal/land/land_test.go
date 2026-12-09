@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/gh"
-	"ai-ws/internal/land"
-	"ai-ws/internal/run"
-	"ai-ws/internal/testrepo"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/gh"
+	"github.com/Buttars/kybern/internal/land"
+	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/testrepo"
 )
 
 func lander(e *testrepo.Env) *land.Lander {

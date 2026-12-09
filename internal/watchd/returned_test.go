@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"ai-ws/internal/td"
-	"ai-ws/internal/testrepo"
-	"ai-ws/internal/watchd"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/testrepo"
+	"github.com/Buttars/kybern/internal/watchd"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 // rejectedEnv has td-1 rejected on bookmark fix, with one comment from before

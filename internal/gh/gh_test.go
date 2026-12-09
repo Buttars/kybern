@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"ai-ws/internal/run"
+	"github.com/Buttars/kybern/internal/run"
 )
 
 func fixed(out string) run.Runner {

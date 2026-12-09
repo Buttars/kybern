@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ai-ws/internal/run"
+	"github.com/Buttars/kybern/internal/run"
 )
 
 type Config struct {

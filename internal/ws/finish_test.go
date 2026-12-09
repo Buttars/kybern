@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"ai-ws/internal/td"
-	"ai-ws/internal/testrepo"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/testrepo"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 // landed has bookmark w1's work landed, its agent idle in its tab and its

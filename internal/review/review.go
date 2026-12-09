@@ -13,13 +13,13 @@ import (
 	"sort"
 	"strings"
 
-	"ai-ws/internal/config"
-	"ai-ws/internal/jj"
-	"ai-ws/internal/land"
-	"ai-ws/internal/run"
-	"ai-ws/internal/state"
-	"ai-ws/internal/td"
-	"ai-ws/internal/ws"
+	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/jj"
+	"github.com/Buttars/kybern/internal/land"
+	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/td"
+	"github.com/Buttars/kybern/internal/ws"
 )
 
 type Reviewer struct {

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ai-ws/internal/run"
+	"github.com/Buttars/kybern/internal/run"
 )
 
 // GH runs gh in Dir, which selects the repository, as the account Token
