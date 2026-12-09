@@ -482,7 +482,13 @@ type Validation struct {
 	// Rejected is the timestamp of the task's newest rejection before this
 	// review, "" when it has none.
 	Rejected string `json:"rejected"`
-	// Verdict is "pass" or "fail" once given.
+	// Epic marks the validation of an epic against its outcomes.
+	Epic bool `json:"epic,omitempty"`
+	// Key is the state of an epic's tasks this validation was started on,
+	// so the same state is not validated twice.
+	Key string `json:"key,omitempty"`
+	// Verdict is "pass" or "fail" once given; an epic's is "pass", "gap"
+	// while the user steers its gaps, then "steered".
 	Verdict string    `json:"verdict,omitempty"`
 	Since   time.Time `json:"since"`
 	// Cleared is set once the session's workspace and bookmark are gone.

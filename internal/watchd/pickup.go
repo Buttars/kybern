@@ -33,20 +33,19 @@ func maxAgents(repo *ws.Repo) int {
 }
 
 // Running counts the sessions taking a slot: one per bookmark of open or
-// in-progress tasks, and one per validating task. An open task with a
+// in-progress tasks, and one per validating task or epic. An open task with a
 // bookmark has an agent that has not started it yet. Blocked and other
-// in-review tasks leave their slot free. The limit is per td database, so a
-// task whose repo: label puts its bookmark in another repo still counts here.
+// in-review tasks leave their slot free, as does an epic blocked on its gaps.
+// The limit is per td database, so a task whose repo: label puts its bookmark
+// in another repo still counts here.
 func Running(tasks []td.Task) int {
 	seen := map[string]bool{}
 	for _, t := range tasks {
-		b := t.Label("bookmark")
-		switch {
-		case b == "":
-		case t.Status == "open" || t.Status == "in_progress":
-			seen[b] = true
-		case ws.IsValidating(t):
+		if ws.IsValidating(t) || t.Type == "epic" && slices.Contains(t.Labels, ws.Validating) && t.Status != "blocked" && t.Status != "closed" {
 			seen["validate "+t.ID] = true
+		}
+		if b := t.Label("bookmark"); b != "" && (t.Status == "open" || t.Status == "in_progress") {
+			seen[b] = true
 		}
 	}
 	return len(seen)

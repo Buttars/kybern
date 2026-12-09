@@ -36,6 +36,10 @@ type Daemon struct {
 	// pruned; Check how often td tasks and agents are checked (Poll when
 	// zero); Tick how often queued messages and landings are tried.
 	Poll, Check, Tick time.Duration
+
+	// told is the last reason given, per repo and epic, for not validating
+	// an epic, so the user hears it once rather than on every check.
+	told map[string]string
 }
 
 func (d *Daemon) Run(ctx context.Context) error {
@@ -240,8 +244,8 @@ func (d *Daemon) PollPR(rec state.PR) error {
 }
 
 // CheckAgents blocks in-progress tasks whose agent is gone, returns rejected
-// tasks to their agent, validates tasks labelled for it, then starts agents
-// in the slots left, in every
+// tasks to their agent, validates tasks labelled for it and epics whose
+// tasks are all in review, then starts agents in the slots left, in every
 // registered repo (pickup only where the repo has opted in).
 func (d *Daemon) CheckAgents() {
 	roots, err := d.Store.Repos()
@@ -267,6 +271,9 @@ func (d *Daemon) CheckAgents() {
 		}
 		if err := d.Validate(root); err != nil {
 			fmt.Fprintf(os.Stderr, "watchd: validating tasks in %s: %v\n", root, err)
+		}
+		if err := d.ValidateEpics(root); err != nil {
+			fmt.Fprintf(os.Stderr, "watchd: validating epics in %s: %v\n", root, err)
 		}
 		if err := d.PickupRepo(root); err != nil {
 			fmt.Fprintf(os.Stderr, "watchd: picking up tasks in %s: %v\n", root, err)

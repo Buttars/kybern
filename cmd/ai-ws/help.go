@@ -27,7 +27,11 @@ COMMANDS
   ai-ws done NAME          remove the workspace and close its tab (refused while it has
                            uncommitted changes)
   ai-ws validate pass|fail ID VERDICT
-                           a validate session's verdict on task ID (see VALIDATION)
+                           a validate session's verdict on task or epic ID (see VALIDATION)
+  ai-ws validate gap EPIC REPORT
+                           report the gaps an epic's validation found, for the user to steer
+  ai-ws validate steered EPIC
+                           end steering once the agreed fix tasks are created
   ai-ws tell NAME MESSAGE  prompt the agent in NAME's tab once it is idle
   ai-ws reply PR MESSAGE   comment on PR as the caller, ending with the marker that tells
                            watchd an agent wrote it
@@ -76,6 +80,16 @@ VALIDATION (validate label)
   is idle. A session gone without a verdict is replaced; each review is validated
   once. Validate sessions count against ai-ws.max-agents. td-review approve warns
   before approving a validating task, but approves it.
+
+  Every epic is validated, against its acceptance criteria, once all its tasks are in
+  review or closed: on the top of their stack, in workspace NAME-validate-epic. Its
+  session passes it, or reports its gaps with ai-ws validate gap, which comments the
+  report on the epic, blocks it and waits in its tab for the user to steer. Once they
+  have, the session creates the agreed fix tasks in the epic, records dismissed gaps
+  as accepted, and runs ai-ws validate steered, which unblocks the epic. When every
+  fix task is in review, a fresh session revalidates every outcome. An epic without
+  acceptance criteria is labelled needs-info and not validated; one whose tasks are on
+  separate branches is not validated, and watchd says so.
 
 UNATTENDED PICKUP (ai-ws pickup on)
   watchd starts agents with ai-ws task on tasks that can be picked up: open, specified
