@@ -4,7 +4,7 @@ status: accepted
 
 # Run our own td fork while upstreaming its changes
 
-Kybern depends on td features that upstream does not have: close hooks,
+Remit depends on td features that upstream does not have: close hooks,
 task-scoped commands and verified handoffs. We host and build a td fork that
 carries them, and propose each change upstream separately. We can't block on
 upstream review, and keeping a fork is cheaper than writing our own task

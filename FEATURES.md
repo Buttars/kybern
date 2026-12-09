@@ -1,6 +1,6 @@
 # Features
 
-Every feature Kybern has, grouped by what the user is doing when they use it.
+Every feature Remit has, grouped by what the user is doing when they use it.
 Each one says which goal or principle in [ARCHITECTURE.md](ARCHITECTURE.md)
 it serves.
 
