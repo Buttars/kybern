@@ -40,7 +40,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | pickup on|off | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | whoami | watchd\nrun ai-ws --help for setup and configuration")
 	os.Exit(2)
 }
 
@@ -125,6 +125,9 @@ func main() {
 			usage()
 		}
 		err = repo.SetPickup(args[1] == "on")
+	case "reply":
+		need(3)
+		err = reply(r, repo, args[1], args[2])
 	case "prune":
 		need(1)
 		var here string
@@ -208,4 +211,15 @@ func agentExec(cfg config.Config, args []string) {
 		fail(err)
 	}
 	fail(syscall.Exec(path, args[2:], env))
+}
+
+// reply posts text on PR number as a comment ending with land.Marker, so
+// watchd doesn't relay the agent's own reply back to it. It runs gh with the
+// caller's environment, so an agent's comment goes out as the agent account.
+func reply(r run.Runner, repo *ws.Repo, number, text string) error {
+	if _, err := strconv.Atoi(number); err != nil {
+		return fmt.Errorf("%q is not a PR number", number)
+	}
+	_, err := r.Run(run.Cmd{Dir: repo.Root, Name: "gh", Args: []string{"pr", "comment", number, "--body", text + "\n\n" + land.Marker}, Show: true})
+	return err
 }
