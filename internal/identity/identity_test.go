@@ -110,12 +110,12 @@ func TestTokenClearsInheritedTokens(t *testing.T) {
 
 func TestSSHTarget(t *testing.T) {
 	tests := map[string][2]string{
-		"git@github.com-work:acme/app.git": {"git@github.com-work", ""},
-		"github.com:o/r.git":                      {"git@github.com", ""},
-		"ssh://git@example.com:2222/o/r.git":      {"git@example.com", "2222"},
-		"https://github.com/o/r.git":              {"", ""},
-		"../remote.git":                           {"", ""},
-		"/abs/path/repo.git":                      {"", ""},
+		"git@github.com-work:acme/app.git":   {"git@github.com-work", ""},
+		"github.com:o/r.git":                 {"git@github.com", ""},
+		"ssh://git@example.com:2222/o/r.git": {"git@example.com", "2222"},
+		"https://github.com/o/r.git":         {"", ""},
+		"../remote.git":                      {"", ""},
+		"/abs/path/repo.git":                 {"", ""},
 	}
 	for in, want := range tests {
 		target, port := SSHTarget(in)
