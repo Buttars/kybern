@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/testrepo"
 	"github.com/Buttars/kybern/internal/ws"
@@ -398,7 +399,7 @@ func TestLaunchHerdrWorkspace(t *testing.T) {
 		e.JJ("config", "set", "--repo", "ai-ws.herdr-workspace", "agents")
 		e.HerdrWorkspaces = map[string]string{"agents": "w9"}
 		e.Workspace("thing", "master", "t.txt", "t\n")
-		if err := e.Repo().Relaunch("td-1", "thing", "claude", "go"); err != nil {
+		if err := e.Repo().Relaunch("td-1", "thing", "claude", "go", state.Session{}); err != nil {
 			t.Fatal(err)
 		}
 		if tabs := e.Called("herdr", "tab create"); len(tabs) != 1 || !strings.Contains(tabs[0], "--workspace w9 ") {
@@ -431,6 +432,70 @@ func TestLaunchRestartsTaskWhoseAgentIsGone(t *testing.T) {
 	}
 	if msgs, _ := e.Store.Pending(); len(msgs) != 1 || msgs[0].Name != "thing" {
 		t.Fatalf("queued = %+v, want the opening prompt", msgs)
+	}
+}
+
+func TestLaunchRecordsTheNewSession(t *testing.T) {
+	defer stubSessionID("sid")()
+	e := testrepo.New(t)
+	e.Tasks = []td.Task{spec("td-1", "Thing")}
+	launch(t, e, ws.Launch{Task: "td-1", Harness: "claude"})
+	if s, err := e.Store.LoadSession(e.Root, "td-1"); err != nil || s == nil || s.Harness != "claude" || s.ID != "sid" {
+		t.Fatalf("session = %+v, %v", s, err)
+	}
+	if !before(e, "herdr tab create", "herdr pane run") {
+		t.Fatal("no agent started")
+	}
+}
+
+// goneAgent is a blocked task whose agent watchd found gone.
+func goneAgent(t *testing.T) *testrepo.Env {
+	e := testrepo.New(t)
+	e.Workspace("thing", "master", "t.txt", "t\n")
+	task := spec("td-1", "Thing")
+	task.Status = "blocked"
+	task.Labels = []string{"bookmark:thing"}
+	e.Tasks = []td.Task{task}
+	return e
+}
+
+func TestRestartResumesTheRecordedSession(t *testing.T) {
+	e := goneAgent(t)
+	if err := e.Store.SaveSession(e.Root, "td-1", state.Session{Harness: "claude", ID: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Store.SaveReturnNote(e.Root, "td-1", "td-1 was rejected: fix it."); err != nil {
+		t.Fatal(err)
+	}
+	launch(t, e, ws.Launch{Task: "td-1", Harness: "claude", Config: agents})
+	if runs := e.Called("herdr", "pane run"); len(runs) != 1 || !strings.HasSuffix(runs[0], " claude --permission-mode default --resume abc") {
+		t.Fatalf("pane run = %v", runs)
+	}
+	msgs, _ := e.Store.Pending()
+	if len(msgs) != 1 || msgs[0].Text != ws.RestartPrompt("td-1", "thing")+" td-1 was rejected: fix it." {
+		t.Fatalf("queued = %+v, want the restart prompt and the review note", msgs)
+	}
+	if note, _ := e.Store.ReturnNote(e.Root, "td-1"); note != "" {
+		t.Fatalf("review note kept after delivery: %q", note)
+	}
+}
+
+func TestRestartWithoutASessionStartsAfresh(t *testing.T) {
+	defer stubSessionID("new")()
+	e := goneAgent(t)
+	// Recorded under another harness, so this one can't resume it.
+	if err := e.Store.SaveSession(e.Root, "td-1", state.Session{Harness: "opencode", ID: "ses_x"}); err != nil {
+		t.Fatal(err)
+	}
+	launch(t, e, ws.Launch{Task: "td-1", Harness: "claude"})
+	if runs := e.Called("herdr", "pane run"); len(runs) != 1 || !strings.HasSuffix(runs[0], " claude --session-id new") {
+		t.Fatalf("pane run = %v", runs)
+	}
+	if msgs, _ := e.Store.Pending(); len(msgs) != 1 || !strings.HasPrefix(msgs[0].Text, "Work td-1.") {
+		t.Fatalf("queued = %+v, want the opening prompt", msgs)
+	}
+	if s, _ := e.Store.LoadSession(e.Root, "td-1"); s == nil || s.Harness != "claude" || s.ID != "new" {
+		t.Fatalf("session = %+v, want the new one recorded", s)
 	}
 }
 
@@ -522,6 +587,7 @@ func TestCreateAllowsEnv(t *testing.T) {
 }
 
 func TestLaunchStartsTheTasksAgent(t *testing.T) {
+	defer stubSessionID("sid")()
 	e := testrepo.New(t)
 	planned := spec("td-1", "Planned")
 	planned.Labels = []string{"agent:plan"}
@@ -532,7 +598,7 @@ func TestLaunchStartsTheTasksAgent(t *testing.T) {
 	launch(t, e, ws.Launch{Task: "td-1", Harness: "claude", Config: agents})
 	launch(t, e, ws.Launch{Task: "td-3", Harness: "claude", Config: agents})
 	runs := e.Called("herdr", "pane run")
-	if len(runs) != 2 || !strings.HasSuffix(runs[0], " claude --permission-mode plan") || !strings.HasSuffix(runs[1], " claude --permission-mode default") {
+	if len(runs) != 2 || !strings.HasSuffix(runs[0], " claude --permission-mode plan --session-id sid") || !strings.HasSuffix(runs[1], " claude --permission-mode default --session-id sid") {
 		t.Fatalf("pane run = %v", runs)
 	}
 

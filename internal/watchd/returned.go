@@ -4,11 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
@@ -113,9 +111,9 @@ func BookmarkRepo(r run.Runner, store state.Store, repo *ws.Repo, t td.Task) (*w
 }
 
 // ReturnRejected hands each rejected task of root back to its agent once per
-// rejection: a queued message when the agent's tab is live, otherwise, in a
-// repo that has opted into pickup, a new agent on the task's existing
-// bookmark, as slots allow. Without pickup the user is told to restart it.
+// rejection, as a queued message. A tab the user closed is never reopened: a
+// task whose agent is gone is blocked instead, and its review note kept for
+// `ai-ws task`, which restarts it.
 func (d *Daemon) ReturnRejected(root string) error {
 	repo, err := ws.Open(d.R, d.Store, root)
 	if err != nil {
@@ -126,161 +124,81 @@ func (d *Daemon) ReturnRejected(root string) error {
 	if err != nil {
 		return err
 	}
-	r := returner{d: d, repo: repo, tasks: tasks}
 	var failed []error
-	var waiting []relaunch
 	for _, t := range open {
 		if t.Status != "open" || t.Label("bookmark") == "" {
 			continue
 		}
-		w, err := r.task(t)
-		if err != nil {
+		if err := d.returnTask(repo, tasks, t); err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w", t.ID, err))
-		} else if w != nil {
-			waiting = append(waiting, *w)
-		}
-	}
-	if len(waiting) == 0 {
-		return errors.Join(failed...)
-	}
-	if repo.JJ.Config("ai-ws.pickup") != "true" {
-		for _, w := range waiting {
-			bookmark := w.task.Label("bookmark")
-			repo.Notify(bookmark, w.task.ID+" rejected, and its agent is gone; restart it with 'ai-ws task "+w.task.ID+"'", "request")
-			if err := w.mark(); err != nil {
-				failed = append(failed, fmt.Errorf("%s: %w", w.task.ID, err))
-			}
-		}
-		return errors.Join(failed...)
-	}
-	// Tasks waiting for a relaunch have no agent, so they don't count against
-	// the slots they compete for; counting them would let them hold each other
-	// off forever.
-	without := slices.DeleteFunc(slices.Clone(open), func(t td.Task) bool {
-		return slices.ContainsFunc(waiting, func(w relaunch) bool { return w.task.ID == t.ID })
-	})
-	slots := maxAgents(repo) - Running(without)
-	for _, w := range waiting {
-		if slots <= 0 {
-			break
-		}
-		started, err := r.relaunch(w)
-		if err != nil {
-			failed = append(failed, fmt.Errorf("%s: %w", w.task.ID, err))
-		}
-		if started {
-			slots--
 		}
 	}
 	return errors.Join(failed...)
 }
 
-type returner struct {
-	d     *Daemon
-	repo  *ws.Repo
-	tasks td.TD
-	cfg   *config.Config
-}
-
-// relaunch is a rejected task whose agent is gone, waiting for a slot.
-type relaunch struct {
-	task      td.Task
-	tab, note string
-	mark      func() error
-}
-
-// task returns one rejected task, or hands it back as waiting for a new agent.
-// Its rejection counts as returned once the message is queued: delivery is
-// watchd's loop's job, so a herdr hiccup there can't make it queue the
-// message, or open the tab, a second time.
-func (r *returner) task(t td.Task) (*relaunch, error) {
-	full, err := r.tasks.Show(t.ID)
+// returnTask returns one rejected task. Its rejection counts as returned once
+// the message is queued or the task blocked: delivery is watchd's loop's job,
+// so a herdr hiccup there can't make it queue the message twice.
+func (d *Daemon) returnTask(repo *ws.Repo, tasks td.TD, t td.Task) error {
+	full, err := tasks.Show(t.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	rejected, ok := Rejection(full)
 	if !ok {
-		return nil, nil
+		return nil
 	}
-	if rec, err := r.d.Store.LoadReturned(r.repo.Root, t.ID); err != nil {
-		return nil, err
+	if rec, err := d.Store.LoadReturned(repo.Root, t.ID); err != nil {
+		return err
 	} else if rec != nil && rec.Rejected == rejected.Timestamp {
-		return nil, nil
+		return nil
 	}
 	bookmark := t.Label("bookmark")
-	mark := func() error { return r.d.Store.MarkReturned(r.repo.Root, t.ID, rejected.Timestamp) }
-	target, err := BookmarkRepo(r.d.R, r.d.Store, r.repo, t)
+	mark := func() error { return d.Store.MarkReturned(repo.Root, t.ID, rejected.Timestamp) }
+	target, err := BookmarkRepo(d.R, d.Store, repo, t)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if target == nil {
-		r.repo.Notify(bookmark, t.ID+" rejected, but repo "+t.Label("repo")+" is not one ai-ws knows; return it by hand", "request")
-		return nil, mark()
+		repo.Notify(bookmark, t.ID+" rejected, but repo "+t.Label("repo")+" is not one ai-ws knows; return it by hand", "request")
+		return mark()
 	}
-	comments, err := r.tasks.Comments(t.ID)
+	comments, err := tasks.Comments(t.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	note := ReviewNote(full, rejected, comments)
 	tab, err := target.Herdr.TabID(target.TabLabel(bookmark))
 	if err != nil {
-		return nil, err
+		return err
 	}
+	reason := "agent gone: tab " + target.TabLabel(bookmark) + " closed"
 	if tab != "" {
 		agent, err := target.Herdr.AgentInTab(tab)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if agent != nil {
-			if err := r.d.Store.Enqueue(state.Message{Repo: target.Root, Name: bookmark, Text: note}); err != nil {
-				return nil, err
+			if err := d.Store.Enqueue(state.Message{Repo: target.Root, Name: bookmark, Text: note}); err != nil {
+				return err
 			}
 			target.Notify(bookmark, t.ID+" rejected; returned to its agent", "done")
-			return nil, mark()
+			return mark()
 		}
+		reason = "agent gone: no agent in tab " + target.TabLabel(bookmark)
 	}
-	if target != r.repo {
-		// The new agent's td would read the other repo's database, where the
-		// task is not.
-		r.repo.Notify(bookmark, t.ID+" rejected, and its agent in repo "+target.Name+" is gone; return it by hand", "request")
-		return nil, mark()
+	if target != repo {
+		// The restarted agent's td would read the other repo's database,
+		// where the task is not.
+		repo.Notify(bookmark, t.ID+" rejected, and its agent in repo "+target.Name+" is gone; return it by hand", "request")
+		return mark()
 	}
-	return &relaunch{task: t, tab: tab, note: note, mark: mark}, nil
-}
-
-// relaunch starts a new agent on a waiting task's bookmark and reports whether
-// it took a slot.
-func (r *returner) relaunch(w relaunch) (bool, error) {
-	if r.cfg == nil {
-		cfg, err := config.Load()
-		if err != nil {
-			return false, err
-		}
-		r.cfg = &cfg
+	if err := d.Store.SaveReturnNote(repo.Root, t.ID, note); err != nil {
+		return err
 	}
-	bookmark := w.task.Label("bookmark")
-	agent, err := ws.SessionCommand(*r.cfg, ws.DefaultAgent(), w.task)
-	if err != nil {
-		r.repo.Notify(bookmark, w.task.ID+" rejected, but "+err.Error()+"; no agent started", "request")
-		return false, w.mark()
+	if err := tasks.Block(t.ID, "rejected; "+reason); err != nil {
+		return fmt.Errorf("blocking: %w", err)
 	}
-	plans, err := ws.Plans(r.tasks, w.task.ID)
-	if err != nil {
-		return false, err
-	}
-	if w.tab != "" {
-		if err := r.repo.Herdr.CloseTab(w.tab); err != nil {
-			return false, err
-		}
-	}
-	err = r.repo.Relaunch(w.task.ID, bookmark, agent, ws.OpeningPrompt(w.task.ID, bookmark, plans)+" "+w.note)
-	if errors.Is(err, ws.ErrNoBookmark) {
-		r.repo.Notify(bookmark, w.task.ID+" rejected, but bookmark "+bookmark+" is gone; no agent started", "request")
-		return false, w.mark()
-	}
-	if err != nil {
-		return true, fmt.Errorf("relaunching: %w", err)
-	}
-	r.repo.Notify(bookmark, w.task.ID+" rejected; new agent started on "+bookmark, "done")
-	return true, w.mark()
+	repo.Notify(bookmark, t.ID+" rejected, and its agent is gone; restart it with 'ai-ws task "+t.ID+"'", "request")
+	return mark()
 }

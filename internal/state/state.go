@@ -266,6 +266,57 @@ func (s Store) LoadReturned(repo, task string) (*Returned, error) {
 	return &r, nil
 }
 
+// Session is the harness session a task's agent last started, so restarting
+// the task can resume it.
+type Session struct {
+	// Harness is the harness's command name (claude, opencode).
+	Harness string    `json:"harness"`
+	ID      string    `json:"id"`
+	At      time.Time `json:"at"`
+}
+
+func (s Store) sessionPath(repo, task string) string {
+	return s.path("sessions", filepath.Base(repo), task+".json")
+}
+
+func (s Store) SaveSession(repo, task string, sess Session) error {
+	if sess.At.IsZero() {
+		sess.At = time.Now().UTC()
+	}
+	return s.write(s.sessionPath(repo, task), sess)
+}
+
+func (s Store) LoadSession(repo, task string) (*Session, error) {
+	var sess Session
+	ok, err := s.read(s.sessionPath(repo, task), &sess)
+	if !ok || err != nil {
+		return nil, err
+	}
+	return &sess, nil
+}
+
+func (s Store) returnNotePath(repo, task string) string {
+	return s.path("return-notes", filepath.Base(repo), task+".json")
+}
+
+// SaveReturnNote keeps the review note of a rejected task whose agent was
+// gone, for whoever restarts it: a message queued for a closed tab would go
+// to the user instead.
+func (s Store) SaveReturnNote(repo, task, note string) error {
+	return s.write(s.returnNotePath(repo, task), note)
+}
+
+// ReturnNote is task's kept review note, "" when there is none.
+func (s Store) ReturnNote(repo, task string) (string, error) {
+	var note string
+	_, err := s.read(s.returnNotePath(repo, task), &note)
+	return note, err
+}
+
+func (s Store) DropReturnNote(repo, task string) error {
+	return ignoreMissing(os.Remove(s.returnNotePath(repo, task)))
+}
+
 // Repo is a repo ai-ws has created a workspace in.
 type Repo struct {
 	Root string `json:"root"` // default workspace root

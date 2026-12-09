@@ -229,16 +229,12 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 			}
 			return "", err
 		}
-		agent, err := SessionCommand(l.Config, l.Harness, task)
-		if err != nil {
-			return "", err
-		}
-		return b, r.restart(tasks, task, b, agent)
+		return b, r.restart(tasks, l.Config, l.Harness, task, b)
 	}
 	if err := startable(task, known); err != nil {
 		return "", err
 	}
-	agent, err := SessionCommand(l.Config, l.Harness, task)
+	agent, sess, err := SessionCommand(l.Config, l.Harness, task)
 	if err != nil {
 		return "", err
 	}
@@ -284,6 +280,9 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	if err := r.allowEnv(dir); err != nil {
 		return name, err
 	}
+	if err := r.RecordSession(task.ID, sess); err != nil {
+		return name, err
+	}
 	label := r.TabLabel(name)
 	if err := r.Herdr.OpenAgentTab(r.where(l.HerdrWorkspace), dir, label, agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
 		return name, err
@@ -305,12 +304,40 @@ func (r *Repo) AgentAlive(name string) (bool, error) {
 	return agent != nil, err
 }
 
-// restart puts a new agent on a task whose agent is gone, unblocking it if
-// watchd blocked it for that, and closes the old tab if it is still open.
-func (r *Repo) restart(tasks td.TD, task td.Task, name, agent string) error {
-	plans, err := Plans(tasks, task.ID)
+// RestartPrompt is the first prompt of a resumed session, which already
+// knows its task.
+func RestartPrompt(task, bookmark string) string {
+	return "Your tab was closed and " + task + " restarted in this session. Carry on where you left off on bookmark " + bookmark + "."
+}
+
+// restart puts an agent back on a task whose agent is gone, unblocking it if
+// watchd blocked it for that, and closes the old tab if it is still open. It
+// resumes the task's recorded session where the harness can, and otherwise
+// starts a fresh one with the opening prompt. A review note watchd kept for
+// the task while its agent was gone goes with the first prompt.
+func (r *Repo) restart(tasks td.TD, cfg config.Config, harness string, task td.Task, name string) error {
+	agent, err := r.ResumeCommand(cfg, harness, task)
 	if err != nil {
 		return err
+	}
+	var sess state.Session
+	text := RestartPrompt(task.ID, name)
+	if agent == "" {
+		if agent, sess, err = SessionCommand(cfg, harness, task); err != nil {
+			return err
+		}
+		plans, err := Plans(tasks, task.ID)
+		if err != nil {
+			return err
+		}
+		text = OpeningPrompt(task.ID, name, plans)
+	}
+	note, err := r.Store.ReturnNote(r.Root, task.ID)
+	if err != nil {
+		return err
+	}
+	if note != "" {
+		text += " " + note
 	}
 	if err := r.CloseTab(name); err != nil {
 		return err
@@ -320,11 +347,14 @@ func (r *Repo) restart(tasks td.TD, task td.Task, name, agent string) error {
 			return err
 		}
 	}
-	err = r.Relaunch(task.ID, name, agent, OpeningPrompt(task.ID, name, plans))
+	err = r.Relaunch(task.ID, name, agent, text, sess)
 	if errors.Is(err, ErrNoBookmark) {
 		return fmt.Errorf("%s's agent is gone and so is its bookmark %s; remove the bookmark:%s label to start it afresh", task.ID, name, name)
 	}
-	return err
+	if err != nil || note == "" {
+		return err
+	}
+	return r.Store.DropReturnNote(r.Root, task.ID)
 }
 
 // ErrNoBookmark means a relaunch found no bookmark to put the agent back on.
@@ -332,12 +362,16 @@ var ErrNoBookmark = errors.New("bookmark is gone")
 
 // Relaunch starts a new agent for task on its existing bookmark name, whose
 // tab is gone, and queues text as its opening prompt for watchd. The workspace is reused
-// when it is still there, and otherwise added on top of the bookmark.
-func (r *Repo) Relaunch(task, name, agent, text string) error {
+// when it is still there, and otherwise added on top of the bookmark. sess
+// is recorded for task before the agent starts.
+func (r *Repo) Relaunch(task, name, agent, text string, sess state.Session) error {
 	if ok, err := r.JJ.Has(jj.Bookmark(name)); err != nil {
 		return err
 	} else if !ok {
 		return ErrNoBookmark
+	}
+	if err := r.RecordSession(task, sess); err != nil {
+		return err
 	}
 	dir := r.Dir(name)
 	if !r.exists(name) {

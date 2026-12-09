@@ -1,11 +1,11 @@
 package watchd_test
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/testrepo"
 	"github.com/Buttars/kybern/internal/watchd"
@@ -93,84 +93,62 @@ func TestRejectedAgainIsToldAgain(t *testing.T) {
 	}
 }
 
-func TestRejectedWithPrunedTabRelaunchesInWorkspace(t *testing.T) {
+func TestRejectedWithClosedTabIsBlockedNotRelaunched(t *testing.T) {
 	e, d := rejectedEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
 	d.CheckAgents()
-	tabs := e.Called("herdr", "tab create")
-	if len(tabs) != 1 || !strings.Contains(tabs[0], "--label ai · proj-fix") || !strings.Contains(tabs[0], "--env TD_TASK=td-1") || !strings.Contains(tabs[0], "--cwd "+e.WS("fix")) {
-		t.Fatalf("tab create = %v", tabs)
-	}
-	if got := e.Called("jj", "workspace add"); len(got) != 0 {
-		t.Fatalf("workspace add = %v", got)
-	}
-	prompts := deliver(t, e)
-	if len(prompts) != 1 || !strings.Contains(prompts[0], "Work td-1.") {
-		t.Fatalf("prompts = %v", prompts)
-	}
-	assertNote(t, prompts[0])
-	if got := launched(e); len(got) != 0 {
-		t.Fatalf("launched = %v", got)
-	}
 	d.CheckAgents()
-	if got := e.Called("herdr", "tab create"); len(got) != 1 {
-		t.Fatalf("relaunched twice: %v", got)
+	if got := e.Called("herdr", "tab create"); len(got) != 0 {
+		t.Fatalf("reopened a closed tab: %v", got)
+	}
+	if e.Tasks[0].Status != "blocked" {
+		t.Fatalf("status = %s, want blocked", e.Tasks[0].Status)
+	}
+	if got := e.Called("td", "block"); len(got) != 1 || !strings.Contains(got[0], "tab ai · proj-fix closed") {
+		t.Fatalf("block = %v", got)
+	}
+	if n := e.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "ai-ws task td-1") {
+		t.Fatalf("notifications = %v, want the restart command once", n)
+	}
+	note, err := e.Store.ReturnNote(e.Root, "td-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNote(t, note)
+}
+
+func TestRejectedWithEmptyTabIsBlocked(t *testing.T) {
+	e, d := rejectedEnv(t)
+	e.Workspace("fix", "master", "f.txt", "f\n")
+	e.Tab("fix", "")
+	d.CheckAgents()
+	if got := e.Called("td", "block"); len(got) != 1 || !strings.Contains(got[0], "no agent in tab ai · proj-fix") {
+		t.Fatalf("block = %v", got)
+	}
+	if got := e.Called("herdr", "tab create"); len(got) != 0 {
+		t.Fatalf("tab create = %v", got)
 	}
 }
 
-func TestRejectedWithPrunedWorkspaceRelaunchesOnBookmark(t *testing.T) {
+func TestRestartedRejectedTaskResumesWithItsReviewNote(t *testing.T) {
 	e, d := rejectedEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
-	e.JJ("workspace", "forget", "fix")
-	if err := os.RemoveAll(e.WS("fix")); err != nil {
+	if err := e.Store.SaveSession(e.Root, "td-1", state.Session{Harness: "claude", ID: "abc"}); err != nil {
 		t.Fatal(err)
 	}
 	d.CheckAgents()
-	if got := e.Called("herdr", "tab create"); len(got) != 1 {
-		t.Fatalf("tab create = %v", got)
+	if _, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Harness: "claude"}); err != nil {
+		t.Fatal(err)
 	}
-	if got := e.Log(`"fix"@-`); len(got) != 1 || got[0] != "fix work" {
-		t.Fatalf("workspace built on %v, want the bookmark's head", got)
+	if runs := e.Called("herdr", "pane run"); len(runs) != 1 || !strings.HasSuffix(runs[0], " claude --resume abc") {
+		t.Fatalf("pane run = %v", runs)
 	}
-	if got := e.Called("jj", "bookmark create"); len(got) != 0 {
-		t.Fatalf("bookmark create = %v", got)
+	e.Tab("fix", "idle")
+	prompts := deliver(t, e)
+	if len(prompts) != 1 || !strings.Contains(prompts[0], ws.RestartPrompt("td-1", "fix")) {
+		t.Fatalf("prompts = %v", prompts)
 	}
-}
-
-func TestRejectedRelaunchWaitsForASlot(t *testing.T) {
-	e, d := rejectedEnv(t)
-	e.JJ("config", "set", "--repo", "ai-ws.max-agents", "1")
-	e.Workspace("fix", "master", "f.txt", "f\n")
-	e.Tab("other", "working")
-	e.Tasks = append(e.Tasks, spec("td-2", "Other", "in_progress", "P2", "bookmark:other"))
-	d.CheckAgents()
-	if got := e.Called("herdr", "tab create"); len(got) != 0 {
-		t.Fatalf("relaunched past max-agents: %v", got)
-	}
-	if e.Tasks[0].Status != "open" {
-		t.Fatalf("status = %s, want it left for a slot", e.Tasks[0].Status)
-	}
-	e.Tasks[1].Status = "in_review"
-	d.CheckAgents()
-	if got := e.Called("herdr", "tab create"); len(got) != 1 {
-		t.Fatalf("tab create = %v", got)
-	}
-}
-
-func TestRejectedWaitingTasksDontHoldEachOtherOff(t *testing.T) {
-	e, d := rejectedEnv(t)
-	e.JJ("config", "set", "--repo", "ai-ws.max-agents", "1")
-	e.Workspace("fix", "master", "f.txt", "f\n")
-	e.Workspace("fix2", "master", "g.txt", "g\n")
-	second := e.Tasks[0]
-	second.ID, second.Labels = "td-2", []string{"bookmark:fix2"}
-	e.Tasks = append(e.Tasks, second)
-	d.CheckAgents()
-	d.CheckAgents()
-	tabs := e.Called("herdr", "tab create")
-	if len(tabs) != 1 || !strings.Contains(tabs[0], "TD_TASK=td-1") {
-		t.Fatalf("tab create = %v", tabs)
-	}
+	assertNote(t, prompts[0])
 }
 
 func TestRejectedInOtherRepoIsToldThere(t *testing.T) {
@@ -186,42 +164,6 @@ func TestRejectedInOtherRepoIsToldThere(t *testing.T) {
 	msgs, _ := e.Store.Pending()
 	if len(msgs) != 1 || msgs[0].Repo != other || msgs[0].Name != "fix" {
 		t.Fatalf("queued = %v", msgs)
-	}
-}
-
-func TestRejectedWithBookmarkGoneStartsNothing(t *testing.T) {
-	e, d := rejectedEnv(t)
-	d.CheckAgents()
-	if got := e.Called("herdr", "tab create"); len(got) != 0 {
-		t.Fatalf("tab create = %v", got)
-	}
-	if got := e.Called("herdr", "notification show"); len(got) != 1 || !strings.Contains(got[0], "bookmark fix is gone") {
-		t.Fatalf("notifications = %v", got)
-	}
-	d.CheckAgents()
-	if got := e.Called("herdr", "notification show"); len(got) != 1 {
-		t.Fatalf("notified twice: %v", got)
-	}
-}
-
-func TestRelaunchedAgentThatNeverStartsIsBlockedAfterGrace(t *testing.T) {
-	e, d := rejectedEnv(t)
-	e.LateAgents = true
-	e.Workspace("fix", "master", "f.txt", "f\n")
-	d.CheckAgents()
-	d.CheckAgents()
-	if got := e.Called("td", "block"); len(got) != 0 {
-		t.Fatalf("blocked within the grace: %v", got)
-	}
-	grace := ws.AgentGrace
-	ws.AgentGrace = 0
-	t.Cleanup(func() { ws.AgentGrace = grace })
-	d.CheckAgents()
-	if e.Tasks[0].Status != "blocked" {
-		t.Fatalf("status = %s", e.Tasks[0].Status)
-	}
-	if got := e.Called("herdr", "tab create"); len(got) != 1 {
-		t.Fatalf("tab create = %v", got)
 	}
 }
 

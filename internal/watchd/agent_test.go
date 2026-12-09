@@ -37,7 +37,7 @@ func TestPickupStartsEachTasksAgent(t *testing.T) {
 	}
 	d.CheckAgents()
 	runs := paneRuns(e)
-	if len(runs) != 2 || !strings.HasSuffix(runs[0], " claude --permission-mode plan") || !strings.HasSuffix(runs[1], " claude --permission-mode default") {
+	if len(runs) != 2 || !strings.Contains(runs[0], " claude --permission-mode plan --session-id ") || !strings.Contains(runs[1], " claude --permission-mode default --session-id ") {
 		t.Fatalf("pane run = %v", runs)
 	}
 }
@@ -63,16 +63,5 @@ func TestPickupRefusesUnknownAgent(t *testing.T) {
 	d.CheckAgents()
 	if slices.Contains(e.Tasks[0].Labels, "needs-info") || len(launched(e)) != 1 {
 		t.Fatalf("labels %v, launched %v", e.Tasks[0].Labels, launched(e))
-	}
-}
-
-func TestRejectedRelaunchStartsTheTasksAgent(t *testing.T) {
-	e, d := rejectedEnv(t)
-	withAgents(t)
-	e.Tasks[0].Labels = append(e.Tasks[0].Labels, "agent:plan")
-	e.Workspace("fix", "master", "f.txt", "f\n")
-	d.CheckAgents()
-	if runs := paneRuns(e); len(runs) != 1 || !strings.HasSuffix(runs[0], " claude --permission-mode plan") {
-		t.Fatalf("pane run = %v", runs)
 	}
 }
