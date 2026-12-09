@@ -161,6 +161,8 @@ main structural work left (see Roadmap).
   protocol against an adapter and fails on any declared capability that
   doesn't behave.
 
+Today there is no protocol, adapter directory or `adapter` command.
+
 ## Capabilities
 
 An adapter declares the capabilities it supports, and each core feature names
@@ -173,6 +175,9 @@ things:
 - **Refuses and names the gap.** The refusal says which feature can't run and
   which capability its adapter lacks. `ai-ws doctor` lists these.
 
+Today no adapter declares capabilities; each feature assumes the one tool it
+calls.
+
 ## Agent-facing task commands
 
 Sessions change tasks through Remit (`ai-ws` task commands for start, log,
@@ -184,6 +189,8 @@ place, the fork only needs to carry the hooks td calls Remit through.
 
 The task backend's UI may still call Remit directly, as td monitor's
 keybinds do today.
+
+Today sessions run td's own commands, and the td fork enforces these rules.
 
 ## Agent contract
 
@@ -205,12 +212,19 @@ their agents stay about how they like work done, not about Remit. At most
 they carry a minimal pointer to the contract, for sessions started outside
 Remit.
 
+Today the contract lives in the user's own agent configuration, outside this
+repo, and Remit writes only some of the prompts.
+
 ## Registered repos
 
 A repo is registered when pickup is turned on, with its absolute path and a
 unique short name. The `repo:` label holds the short name, and all state is
 keyed by it. This replaces the `~/Projects/<dir>` convention and basename
 keys, under which two repos with the same name collide.
+
+Today registration records only the repo's root. The `repo:` label and state
+keys still use the directory's basename, and `td-review` resolves `repo:`
+under `~/Projects`.
 
 ## Event dispatch
 
