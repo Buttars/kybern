@@ -143,6 +143,29 @@ func (g GH) InlineComments(number int) ([]InlineComment, error) {
 	return all, nil
 }
 
+// CI summarizes the PR's checks: "fail: NAMES", "pending", "pass", or "-"
+// when it has none.
+func (pr PR) CI() string {
+	if failing := pr.Failing(); len(failing) > 0 {
+		return "fail: " + strings.Join(failing, ", ")
+	}
+	if len(pr.StatusCheckRollup) == 0 {
+		return "-"
+	}
+	for _, c := range pr.StatusCheckRollup {
+		result := c.Conclusion
+		if result == "" {
+			result = c.State
+		}
+		switch result {
+		case "SUCCESS", "NEUTRAL", "SKIPPED":
+		default:
+			return "pending"
+		}
+	}
+	return "pass"
+}
+
 // Failing lists the names of checks that failed.
 func (pr PR) Failing() []string {
 	seen := map[string]bool{}

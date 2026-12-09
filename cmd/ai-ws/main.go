@@ -21,6 +21,7 @@ import (
 	"ai-ws/internal/monitor"
 	"ai-ws/internal/run"
 	"ai-ws/internal/state"
+	"ai-ws/internal/status"
 	"ai-ws/internal/td"
 	"ai-ws/internal/watchd"
 	"ai-ws/internal/ws"
@@ -28,7 +29,7 @@ import (
 
 func usage() {
 	logx.Printf("error: usage: %q", os.Args[1:])
-	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
+	fmt.Fprintln(os.Stderr, "usage: ai-ws NAME | task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
 	monitor.Hold("ai-ws")
 	os.Exit(2)
 }
@@ -138,6 +139,12 @@ func main() {
 		var here string
 		if here, err = repo.JJ.In(cwd).WorkspaceRoot(""); err == nil {
 			err = lander().Prune(here, true)
+		}
+	case "status":
+		need(1)
+		var rows []status.Row
+		if rows, err = status.Collect(repo, td.TD{R: r, Dir: repo.Root}); err == nil {
+			err = status.Print(os.Stdout, rows)
 		}
 	case "whoami":
 		need(1)

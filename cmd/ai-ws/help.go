@@ -32,6 +32,12 @@ COMMANDS
   ai-ws prune              remove workspaces whose bookmark reached trunk, was deleted, or
                            whose PR merged; start following open PRs it finds. watchd
                            does the same on its own, except for deleted bookmarks
+  ai-ws status             one row per workspace: its bookmark, td tasks, agent, PR and
+                           CI. Flags a PR without an agent, a bookmark whose tasks are
+                           all closed but that has not landed, a stale workspace
+                           (bookmark gone, on trunk or merged, or no task and no tab),
+                           and an open task whose bookmark has no workspace. A column
+                           it can't read (herdr down, no network) shows ?
   ai-ws whoami             print the GitHub account this repo is handled as
   ai-ws log [-f]           print the debug log (-f: keep following it): every ai-ws and
                            td-review run with its outcome, notifications, and messages

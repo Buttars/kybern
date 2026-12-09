@@ -39,11 +39,11 @@ func (h Herdr) decode(out string, v any, what string) error {
 	return nil
 }
 
-// TabID returns the id of the tab labelled label, or "" when there is none.
-func (h Herdr) TabID(label string) (string, error) {
+// Tabs maps every tab's label to its id.
+func (h Herdr) Tabs() (map[string]string, error) {
 	out, err := h.out("tab", "list")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var res struct {
 		Tabs []struct {
@@ -52,18 +52,24 @@ func (h Herdr) TabID(label string) (string, error) {
 		} `json:"tabs"`
 	}
 	if err := h.decode(out, &res, "tab list"); err != nil {
-		return "", err
+		return nil, err
 	}
+	tabs := map[string]string{}
 	for _, t := range res.Tabs {
-		if t.Label == label {
-			return t.ID, nil
+		if _, dup := tabs[t.Label]; !dup {
+			tabs[t.Label] = t.ID
 		}
 	}
-	return "", nil
+	return tabs, nil
 }
 
-// AgentInTab returns the agent running in tab, or nil.
-func (h Herdr) AgentInTab(tab string) (*Agent, error) {
+// TabID returns the id of the tab labelled label, or "" when there is none.
+func (h Herdr) TabID(label string) (string, error) {
+	tabs, err := h.Tabs()
+	return tabs[label], err
+}
+
+func (h Herdr) Agents() ([]Agent, error) {
 	out, err := h.out("agent", "list")
 	if err != nil {
 		return nil, err
@@ -74,9 +80,18 @@ func (h Herdr) AgentInTab(tab string) (*Agent, error) {
 	if err := h.decode(out, &res, "agent list"); err != nil {
 		return nil, err
 	}
-	for i := range res.Agents {
-		if res.Agents[i].TabID == tab {
-			return &res.Agents[i], nil
+	return res.Agents, nil
+}
+
+// AgentInTab returns the agent running in tab, or nil.
+func (h Herdr) AgentInTab(tab string) (*Agent, error) {
+	agents, err := h.Agents()
+	if err != nil {
+		return nil, err
+	}
+	for i := range agents {
+		if agents[i].TabID == tab {
+			return &agents[i], nil
 		}
 	}
 	return nil, nil
