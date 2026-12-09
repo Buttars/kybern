@@ -300,7 +300,7 @@ func (d *Daemon) CheckRepoAgents(root string) error {
 	}
 	for _, task := range open {
 		bookmark := task.Label("bookmark")
-		if bookmark == "" || task.Status != "in_progress" && (task.Status != "open" || launching(task)) {
+		if bookmark == "" || task.Status != "in_progress" && (task.Status != "open" || Launching(task)) {
 			continue
 		}
 		if task.Status == "open" {
@@ -367,9 +367,9 @@ func checkConflict(repo *ws.Repo, tasks td.TD, task td.Task, bookmark string) er
 	return repo.Tell(bookmark, msg)
 }
 
-// launching reports whether an open task was updated within ws.AgentGrace, so
+// Launching reports whether an open task was updated within ws.AgentGrace, so
 // its agent may still be starting. A missing or unreadable time counts as old.
-func launching(t td.Task) bool {
+func Launching(t td.Task) bool {
 	at, err := time.Parse(time.RFC3339Nano, t.UpdatedAt)
 	return err == nil && time.Since(at) < ws.AgentGrace
 }

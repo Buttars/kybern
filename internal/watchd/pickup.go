@@ -19,15 +19,24 @@ import (
 // DefaultMaxAgents is the per-repo agent limit when ai-ws.max-agents is unset.
 const DefaultMaxAgents = 2
 
-func maxAgents(repo *ws.Repo) int {
+// MaxAgents reads ai-ws.max-agents, DefaultMaxAgents when unset. An invalid
+// value is an error alongside DefaultMaxAgents.
+func MaxAgents(repo *ws.Repo) (int, error) {
 	s := repo.JJ.Config("ai-ws.max-agents")
 	if s == "" {
-		return DefaultMaxAgents
+		return DefaultMaxAgents, nil
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil || n <= 0 {
-		fmt.Fprintf(os.Stderr, "watchd: %s: ai-ws.max-agents=%q is not a positive number; using %d\n", repo.Root, s, DefaultMaxAgents)
-		return DefaultMaxAgents
+		return DefaultMaxAgents, fmt.Errorf("ai-ws.max-agents=%q is not a positive number", s)
+	}
+	return n, nil
+}
+
+func maxAgents(repo *ws.Repo) int {
+	n, err := MaxAgents(repo)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "watchd: %s: %v; using %d\n", repo.Root, err, DefaultMaxAgents)
 	}
 	return n
 }
@@ -106,7 +115,7 @@ func (d *Daemon) PickupRepo(root string) error {
 		if slots == 0 {
 			break
 		}
-		on, skip, err := stackBase(repo, deps[t.ID], byID)
+		on, skip, err := StackBase(repo, deps[t.ID], byID)
 		if err != nil {
 			return err
 		}
@@ -139,11 +148,11 @@ func (d *Daemon) PickupRepo(root string) error {
 	return errors.Join(failed...)
 }
 
-// stackBase picks the bookmark a task builds on: the one bookmark of its
+// StackBase picks the bookmark a task builds on: the one bookmark of its
 // dependencies that has not reached trunk yet, or the topmost when they lie
 // on one line. skip says why the task can't start yet: its dependencies are
 // on separate branches, or one in review has no bookmark in this repo.
-func stackBase(repo *ws.Repo, deps []string, byID map[string]td.Task) (on, skip string, err error) {
+func StackBase(repo *ws.Repo, deps []string, byID map[string]td.Task) (on, skip string, err error) {
 	var marks []string
 	for _, id := range deps {
 		dep := byID[id]

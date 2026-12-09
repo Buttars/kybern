@@ -278,7 +278,7 @@ func allInReview(ids []string, byID map[string]td.Task) bool {
 // says why it can't be: its tasks are on separate branches, or one in review
 // has no bookmark in this repo.
 func (d *Daemon) epicValidation(repo *ws.Repo, tasks td.TD, epic string, ids []string, byID map[string]td.Task) (ws.EpicValidation, string, error) {
-	on, skip, err := stackBase(repo, ids, byID)
+	on, skip, err := StackBase(repo, ids, byID)
 	if err != nil || skip != "" {
 		return ws.EpicValidation{}, skip, err
 	}

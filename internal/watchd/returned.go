@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Buttars/kybern/internal/config"
+	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/ws"
@@ -92,20 +93,20 @@ func (d *Daemon) returning(repo *ws.Repo, tasks td.TD, t td.Task) (bool, error) 
 	return rec == nil || rec.Rejected != rejected.Timestamp || time.Since(rec.At) < ws.AgentGrace, nil
 }
 
-// bookmarkRepo is the repo holding t's bookmark: repo itself, or the
+// BookmarkRepo is the repo holding t's bookmark: repo itself, or the
 // registered repo its repo: label names. It is nil when that one is unknown.
-func (d *Daemon) bookmarkRepo(repo *ws.Repo, t td.Task) (*ws.Repo, error) {
+func BookmarkRepo(r run.Runner, store state.Store, repo *ws.Repo, t td.Task) (*ws.Repo, error) {
 	name := t.Label("repo")
 	if name == "" || name == repo.Name {
 		return repo, nil
 	}
-	roots, err := d.Store.Repos()
+	roots, err := store.Repos()
 	if err != nil {
 		return nil, err
 	}
 	for _, root := range roots {
 		if filepath.Base(root) == name {
-			return ws.Open(d.R, d.Store, root)
+			return ws.Open(r, store, root)
 		}
 	}
 	return nil, nil
@@ -208,7 +209,7 @@ func (r *returner) task(t td.Task) (*relaunch, error) {
 	}
 	bookmark := t.Label("bookmark")
 	mark := func() error { return r.d.Store.MarkReturned(r.repo.Root, t.ID, rejected.Timestamp) }
-	target, err := r.d.bookmarkRepo(r.repo, t)
+	target, err := BookmarkRepo(r.d.R, r.d.Store, r.repo, t)
 	if err != nil {
 		return nil, err
 	}
