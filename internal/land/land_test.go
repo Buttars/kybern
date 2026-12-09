@@ -402,3 +402,52 @@ func TestApprovingAfterTheMergeLandsNothing(t *testing.T) {
 		t.Fatalf("notified again: %v", got[asked:])
 	}
 }
+
+// mergedParentStack stacks s2 on a1, opens a1's PR, then puts a1's head on
+// master as a fast-forward merge does. a1@origin stays on trunk() beside
+// master@origin and sorts first, as the parent did in the incident.
+func mergedParentStack(t *testing.T) (*testrepo.Env, *land.Lander) {
+	t.Helper()
+	e := testrepo.New(t)
+	e.Workspace("a1", "master", "a1.txt", "one\n")
+	e.Workspace("s2", "a1", "s2.txt", "two\n")
+	e.Tab("a1", "idle")
+	e.Tab("s2", "idle")
+	l := lander(e)
+	if err := l.Land("s2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Land("a1"); err != nil {
+		t.Fatal(err)
+	}
+	e.JJ("bookmark", "set", "master", "-r", "a1")
+	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	e.PRs[1].State = "MERGED"
+	return e, l
+}
+
+func TestStackedOpensPRAgainstTrunkAfterParentMerged(t *testing.T) {
+	e, l := mergedParentStack(t)
+	if err := l.Merged("a1"); err != nil {
+		t.Fatal(err)
+	}
+	created := e.Called("gh", "pr create")
+	if len(created) != 2 || !strings.Contains(created[1], "--head s2 --base master") {
+		t.Fatalf("pr create calls = %v, want s2's against master", created)
+	}
+}
+
+func TestStackedPushesToTrunkAfterParentMerged(t *testing.T) {
+	e, l := mergedParentStack(t)
+	e.JJ("config", "set", "--repo", "ai-ws.land", "push")
+	a1 := e.RemoteHead("a1")
+	if err := l.Merged("a1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Log("master"); !slices.Equal(got, []string{"s2 work"}) {
+		t.Fatalf("master = %v, want s2's work", got)
+	}
+	if got := e.RemoteHead("a1"); got != a1 {
+		t.Fatalf("a1 on the remote moved from %s to %s", a1, got)
+	}
+}
