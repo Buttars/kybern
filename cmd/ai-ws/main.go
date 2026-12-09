@@ -151,18 +151,31 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-func watch() {
-	poll := 300 * time.Second
-	if s := os.Getenv("AI_WS_WATCH_INTERVAL"); s != "" {
-		n, err := strconv.Atoi(s)
-		if err != nil || n <= 0 {
-			fail(fmt.Errorf("AI_WS_WATCH_INTERVAL=%q is not a positive number of seconds", s))
-		}
-		poll = time.Duration(n) * time.Second
+// seconds reads env as a positive number of seconds, def when unset.
+func seconds(env string, def time.Duration) time.Duration {
+	s := os.Getenv(env)
+	if s == "" {
+		return def
 	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n <= 0 {
+		fail(fmt.Errorf("%s=%q is not a positive number of seconds", env, s))
+	}
+	return time.Duration(n) * time.Second
+}
+
+func watch() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	d := &watchd.Daemon{R: run.Exec{}, Store: state.Default(), Poll: poll, Tick: 10 * time.Second}
+	d := &watchd.Daemon{
+		R:     run.Exec{},
+		Store: state.Default(),
+		// GitHub is polled less often than local td and herdr state, which
+		// is cheap to read and what pickup and rejections wait on.
+		Poll:  seconds("AI_WS_WATCH_INTERVAL", 120*time.Second),
+		Check: seconds("AI_WS_CHECK_INTERVAL", 30*time.Second),
+		Tick:  10 * time.Second,
+	}
 	if err := d.Run(ctx); errors.Is(err, watchd.ErrRunning) {
 		fmt.Fprintln(os.Stderr, "ai-ws:", err)
 	} else if err != nil {

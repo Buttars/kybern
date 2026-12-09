@@ -32,9 +32,10 @@ var ErrRunning = errors.New("watchd is already running")
 type Daemon struct {
 	R     run.Runner
 	Store state.Store
-	// Poll is how often PRs, agents and finished workspaces are checked; Tick
-	// how often queued messages and landings are tried.
-	Poll, Tick time.Duration
+	// Poll is how often GitHub is asked about PRs and finished workspaces are
+	// pruned; Check how often td tasks and agents are checked (Poll when
+	// zero); Tick how often queued messages and landings are tried.
+	Poll, Check, Tick time.Duration
 }
 
 func (d *Daemon) Run(ctx context.Context) error {
@@ -46,7 +47,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 		return ErrRunning
 	}
 	defer unlock()
-	var polled time.Time
+	check := d.Check
+	if check == 0 {
+		check = d.Poll
+	}
+	var polled, checked time.Time
 	for {
 		if err := ws.Deliver(d.Store, herdr.Herdr{R: d.R}); err != nil {
 			fmt.Fprintln(os.Stderr, "watchd: delivering messages:", err)
@@ -55,8 +60,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 		if time.Since(polled) >= d.Poll {
 			d.PollAll()
 			d.PruneAll()
-			d.CheckAgents()
 			polled = time.Now()
+		}
+		if time.Since(checked) >= check {
+			d.CheckAgents()
+			checked = time.Now()
 		}
 		select {
 		case <-ctx.Done():
