@@ -84,7 +84,7 @@ silently_, _contract ships_, _one source of truth_, _one pattern_.
 | Advance over commits past the bookmark; Freshen a stale workspace             | keep     | nothing stops silently |                                                                                           |
 | Rebase conflict reverted and reported                                         | keep     | nothing stops silently |                                                                                           |
 | Waiting bookmarks land after their parent                                     | keep     | keep moving            |                                                                                           |
-| PR comments and failing checks relayed to the session                         | keep     | intent and judgement   |                                                                                           |
+| PR comments, failing checks and merge conflicts relayed to the session        | keep     | intent and judgement   | watchd only detects a conflict and tells the agent; the agent rebases and resolves it     |
 | `<!-- ai-ws -->` marker and `ai-ws reply`                                     | keep     | intent and judgement   |                                                                                           |
 | Merge handling; PR closed without merging; following a PR after its workspace | keep     | keep moving            |                                                                                           |
 | Approved plan drops its bookmark                                              | keep     | one source of truth    |                                                                                           |
