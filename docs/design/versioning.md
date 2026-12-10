@@ -12,7 +12,7 @@ release tag. `remit --version` prints it, and `remit doctor` shows it in its
 context header.
 
 Until 1.0, a minor release may break a stable interface and a patch release
-never does. 1.0 ships with phase E, once someone else can install Remit
+never does. 1.0 ships with phase F, once someone else can install Remit
 without Nix (ARCHITECTURE.md, success criterion 2). From then on, only a
 major release breaks one.
 
@@ -88,4 +88,4 @@ command that reinstalls it.
 - State has no `version` file and no migrations.
 - `config.json` has no schema checks: unknown fields are silently ignored.
 - The adapter protocol and its handshake don't exist yet. They are designed
-  in roadmap phase B, which must follow the rule above.
+  in roadmap phase C, which must follow the rule above.

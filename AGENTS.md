@@ -13,9 +13,6 @@ words it lists under _Avoid_. The process for proposing a change is in
   it. If your task adds behaviour that FEATURES.md doesn't list, stop and block
   the task with the question rather than adding the entry yourself: the user
   decides what is a feature.
-- **Feature freeze.** Feature work is frozen until the roadmap is re-planned
-  (CONTRIBUTING.md). Bug fixes, docs and the cuts, merges and redesigns
-  FEATURES.md records are allowed.
 - **Tracking.** Public features and bugs are GitHub Issues on this repo. A td
   task that serves one carries the label `issue:<number>`; td holds only the
   steps agents take. Never create or edit a GitHub issue without the user's
