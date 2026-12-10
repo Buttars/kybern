@@ -45,7 +45,7 @@ name and `<task>` the task ID.
 | `queue/<time>-<repo>-<bookmark>.json` | a message for a session, delivered once it's idle                                                                | messaging   | `remit run`, `remit session tell`, watchd (returns, PR relays, validation) | watchd                            | until delivered, or until its workspace is removed                                                 |
 | `locks/<name>.lock`                   | flock locks: `watchd` (one instance; "is it running"), `land-<repo>-<bookmark>`, `ws-<repo>-<bookmark>`, `queue` | each holder | the holding process                                                        | whoever takes the lock            | held while the process runs. The empty files are harmless                                          |
 | `remit.log`                           | the debug log: every run, notifications, messages, watchd's errors                                               | logging     | every command, watchd                                                      | `remit log`                       | trimmed past 1 MB                                                                                  |
-| `version`                             | the state layout's version                                                                                       | core        | the migration that last ran                                                | every command, at start           | permanent; its rules belong to the versioning standard (td-22fc2f)                                 |
+| `version`                             | the state layout's version                                                                                       | core        | the migration that last ran                                                | every command, at start           | permanent; see [versioning.md](versioning.md#state)                                                |
 
 The cache, in `$XDG_CACHE_HOME/remit/`:
 
@@ -93,4 +93,4 @@ stay unique. That is why it carries the repo's short name.
 - launchd's `watchd.log` goes. watchd writes its errors to `remit.log`, and
   the service's own output goes to the system's log.
 
-How the move is carried out belongs to the versioning standard (td-22fc2f).
+The move is the first state migration ([versioning.md](versioning.md#state)).
