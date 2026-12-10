@@ -90,7 +90,8 @@ func (d *Daemon) Validate(root string) error {
 			}
 			cfg = &c
 		}
-		name, err := repo.LaunchValidate(tasks, *cfg, ws.DefaultAgent(), full, key)
+		started := func(name string) { repo.Notify(t.Label("bookmark"), "validating "+t.ID+" in "+name, "done") }
+		name, err := repo.LaunchValidate(tasks, *cfg, ws.DefaultAgent(), full, key, started)
 		if err != nil && name == "" {
 			failed = append(failed, fmt.Errorf("validating %s: %w", t.ID, err))
 			continue
@@ -100,7 +101,6 @@ func (d *Daemon) Validate(root string) error {
 			repo.Notify(name, "starting validation of "+t.ID+" failed: "+err.Error(), "request")
 			return errors.Join(append(failed, fmt.Errorf("validating %s: %w", t.ID, err))...)
 		}
-		repo.Notify(t.Label("bookmark"), "validating "+t.ID+" in "+name, "done")
 	}
 	return errors.Join(failed...)
 }
@@ -116,10 +116,17 @@ func (d *Daemon) followValidation(repo *ws.Repo, tasks td.TD, open []td.Task, re
 		return err
 	}
 	if rec.Verdict != "" {
-		if !idle {
+		if alive && !idle {
 			return nil
 		}
 		return repo.ClearValidation(rec)
+	}
+	if i >= 0 && open[i].Status == "in_review" && !slices.Contains(open[i].Labels, ws.Validating) {
+		// Its launch stopped before labelling the task: start it afresh.
+		if err := repo.ClearValidation(rec); err != nil {
+			return err
+		}
+		return d.Store.DeleteValidation(repo.Root, rec.Task)
 	}
 	if i < 0 || !ws.IsValidating(open[i]) {
 		if i >= 0 && slices.Contains(open[i].Labels, ws.Validating) {
@@ -134,10 +141,12 @@ func (d *Daemon) followValidation(repo *ws.Repo, tasks td.TD, open []td.Task, re
 		return nil
 	}
 	repo.Notify(open[i].Label("bookmark"), "validate session for "+rec.Task+" is gone without a verdict; starting a new one", "request")
-	if err := repo.ClearValidation(rec); err != nil {
+	// Unlabelled first: a cleared record is not followed again, so the label
+	// would stay and keep the task from being validated afresh.
+	if err := tasks.RemoveLabel(rec.Task, ws.Validating); err != nil {
 		return err
 	}
-	if err := tasks.RemoveLabel(rec.Task, ws.Validating); err != nil {
+	if err := repo.ClearValidation(rec); err != nil {
 		return err
 	}
 	return d.Store.DeleteValidation(repo.Root, rec.Task)
@@ -242,7 +251,8 @@ func (d *Daemon) ValidateEpics(root string) error {
 		if rec != nil && (!rec.Cleared || rec.Key == v.Key) {
 			continue
 		}
-		name, err := repo.LaunchEpicValidate(tasks, *cfg, harness, epic.ID, v)
+		started := func(name string) { repo.Notify(name, "validating epic "+epic.ID+" on "+v.Bookmark, "done") }
+		name, err := repo.LaunchEpicValidate(tasks, *cfg, harness, epic.ID, v, started)
 		if err != nil && name == "" {
 			failed = append(failed, fmt.Errorf("validating epic %s: %w", epic.ID, err))
 			continue
@@ -253,7 +263,6 @@ func (d *Daemon) ValidateEpics(root string) error {
 			repo.Notify(name, "starting validation of epic "+epic.ID+" failed: "+err.Error(), "request")
 			return errors.Join(append(failed, fmt.Errorf("validating epic %s: %w", epic.ID, err))...)
 		}
-		repo.Notify(name, "validating epic "+epic.ID+" on "+v.Bookmark, "done")
 	}
 	return errors.Join(failed...)
 }
@@ -337,7 +346,7 @@ func (d *Daemon) followEpicValidation(repo *ws.Repo, tasks td.TD, all []td.Task,
 	labelled := i >= 0 && slices.Contains(all[i].Labels, ws.Validating)
 	switch rec.Verdict {
 	case "pass", "steered":
-		if !idle {
+		if alive && !idle {
 			return nil
 		}
 		return repo.ClearValidation(rec)
@@ -371,13 +380,17 @@ func (d *Daemon) followEpicValidation(repo *ws.Repo, tasks td.TD, all []td.Task,
 			repo.Notify(rec.Name, "validate session for epic "+rec.Task+" is gone without a verdict; starting a new one", "request")
 		}
 	}
-	if err := repo.ClearValidation(rec); err != nil {
-		return err
-	}
+	// Unlabelled first: a cleared record is not followed again, so the label
+	// would stay and keep the epic from being validated afresh. Its key goes
+	// too, should the record outlive a stop before it is deleted.
 	if labelled {
 		if err := tasks.RemoveLabel(rec.Task, ws.Validating); err != nil {
 			return err
 		}
+	}
+	rec.Key = ""
+	if err := repo.ClearValidation(rec); err != nil {
+		return err
 	}
 	return d.Store.DeleteValidation(repo.Root, rec.Task)
 }

@@ -3,6 +3,7 @@ package land
 import (
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/Buttars/kybern/internal/gh"
 	"github.com/Buttars/kybern/internal/jj"
@@ -34,14 +35,21 @@ func (l *Lander) Prune(skip string, deleted bool) error {
 		}
 		b := jj.Bookmark(name)
 		exists, _ := repo.JJ.Has(b)
-		if !exists && !deleted {
+		// A followed PR without its bookmark is a merge whose handling
+		// stopped part way.
+		rec, err := repo.Store.LoadPR(repo.Root, name)
+		if err != nil {
+			return err
+		}
+		followed := !exists && !deleted && rec != nil
+		if !exists && !deleted && !followed {
 			continue
 		}
 		inTrunk := false
 		if exists {
 			inTrunk, _ = repo.JJ.Has(b + " & ::trunk()")
 		}
-		if exists && !inTrunk {
+		if exists && !inTrunk || followed {
 			if err := l.followPR(name); err != nil {
 				fmt.Fprintf(os.Stderr, "remit: %s: %v\n", name, err)
 			}
@@ -53,6 +61,23 @@ func (l *Lander) Prune(skip string, deleted bool) error {
 		}
 		fmt.Println("remit: pruned", name)
 		l.LandWaiting(name)
+	}
+	prs, err := repo.Store.PRs()
+	if err != nil {
+		return err
+	}
+	for _, rec := range prs {
+		if rec.Repo != repo.Root || slices.Contains(names, rec.Name) || deleted {
+			continue
+		}
+		if exists, err := repo.JJ.Has(jj.Bookmark(rec.Name)); err != nil || exists {
+			continue
+		}
+		// Neither bookmark nor workspace: a merge whose handling stopped
+		// after removing the workspace.
+		if err := l.followPR(rec.Name); err != nil {
+			fmt.Fprintf(os.Stderr, "remit: %s: %v\n", rec.Name, err)
+		}
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -74,15 +75,19 @@ func Unique(base string, taken func(string) (bool, error)) (string, error) {
 }
 
 // NewName picks the bookmark name for a task: a slug of its title (its ID when
-// the title has none) that no bookmark, local or remote, nor workspace
-// directory uses yet.
+// the title has none) that no bookmark, local or remote, workspace directory
+// nor unfinished launch uses yet.
 func (r *Repo) NewName(id, title string) (string, error) {
 	base := Slug(title)
 	if base == "" {
 		base = Slug(id)
 	}
+	pending, err := r.Store.Launches(r.Root)
+	if err != nil {
+		return "", err
+	}
 	return Unique(base, func(name string) (bool, error) {
-		if r.exists(name) {
+		if r.exists(name) || slices.ContainsFunc(pending, func(l state.Launch) bool { return l.Name == name }) {
 			return true, nil
 		}
 		return r.JJ.BookmarkTaken(name)
@@ -106,6 +111,9 @@ type Launch struct {
 	NoWait bool
 	// Force starts a task that ready would refuse.
 	Force bool
+	// Started, when set, runs once the agent is up, before the launch is
+	// done: a launch stopped before then runs it again when finished.
+	Started func(name string)
 }
 
 // OpeningPrompt is an agent's first prompt. It names the bookmark because
@@ -215,8 +223,18 @@ func ready(tasks td.TD, t td.Task, now time.Time) error {
 // Launch opens a workspace for a td task and starts an agent there, scoped to
 // the task through TD_TASK, and tells it to work the task. A task that has a
 // bookmark but whose agent is gone gets a new agent on that bookmark instead.
-// It returns the bookmark name.
+// It returns the bookmark name. A launch stopped part way is finished.
 func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
+	unlock, err := r.Store.Lock(r.launchLock(l.Task))
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	if rec, err := r.Store.LoadLaunch(r.Root, l.Task); err != nil {
+		return "", err
+	} else if rec != nil {
+		return r.finishLaunch(tasks, *rec, l.Focus, l.NoWait, l.started)
+	}
 	task, err := tasks.Show(l.Task)
 	if err != nil {
 		return "", err
@@ -258,44 +276,135 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := r.Dir(name)
-	if err := r.JJ.WorkspaceAdd(name, dir, base); err != nil {
+	rec := state.Launch{Repo: r.Root, Task: task.ID, Name: name, Base: base, Agent: agent, Session: sess,
+		On: l.On, Prompt: OpeningPrompt(task.ID, name, plans), HerdrWorkspace: l.HerdrWorkspace, At: time.Now().UTC()}
+	if err := r.Store.SaveLaunch(rec); err != nil {
 		return "", err
 	}
-	if err := r.JJ.BookmarkCreate(name, jj.WorkingCopy(name)); err != nil {
-		return "", err
-	}
-	// The label goes on before the agent exists, so nothing can pick the task
-	// up a second time meanwhile; without it the workspace would be orphaned.
-	if err := tasks.AddLabel(task.ID, "bookmark:"+name); err != nil {
-		if rmErr := r.Remove(name); rmErr != nil {
-			return "", fmt.Errorf("%w (and removing %s: %v)", err, name, rmErr)
-		}
-		_ = r.JJ.BookmarkDelete(name)
-		return "", err
-	}
-	if err := r.Store.SaveRepo(r.Root); err != nil {
-		return name, err
-	}
-	note, err := r.allowEnv(name)
+	return r.finishLaunch(tasks, rec, l.Focus, l.NoWait, l.started)
+}
+
+func (r *Repo) launchLock(task string) string { return "launch-" + r.Name + "-" + task }
+
+// ResumeLaunches finishes the launches that stopped part way, skipping any
+// still running in another process. started runs for each once its agent is
+// up.
+func (r *Repo) ResumeLaunches(tasks td.TD, started func(state.Launch)) error {
+	recs, err := r.Store.Launches(r.Root)
 	if err != nil {
-		return name, err
+		return err
 	}
-	if err := r.RecordSession(task.ID, sess); err != nil {
-		return name, err
+	var failed []error
+	for _, rec := range recs {
+		unlock, ok, err := r.Store.TryLock(r.launchLock(rec.Task))
+		if err != nil || !ok {
+			failed = append(failed, err)
+			continue
+		}
+		// Reread under the lock: the launch holding it may have just finished.
+		if cur, err := r.Store.LoadLaunch(r.Root, rec.Task); err != nil || cur == nil {
+			unlock()
+			failed = append(failed, err)
+			continue
+		}
+		_, err = r.finishLaunch(tasks, rec, false, true, func(string) { started(rec) })
+		unlock()
+		if err != nil {
+			failed = append(failed, fmt.Errorf("launching %s: %w", rec.Task, err))
+		}
 	}
-	label := r.TabLabel(name)
-	if err := r.Herdr.OpenAgentTab(r.where(l.HerdrWorkspace), dir, label, agent, []string{"TD_TASK=" + task.ID}, l.Focus); err != nil {
-		return name, err
+	return errors.Join(failed...)
+}
+
+// finishLaunch carries out rec's steps that are not done yet, so it serves a
+// fresh launch and one stopped part way alike. The label goes on first, so
+// nothing picks the task up a second time meanwhile. A failure before the
+// bookmark exists undoes the launch and returns no name; one after it keeps
+// the bookmark for a restart. Either way only a crash leaves rec behind.
+func (r *Repo) finishLaunch(tasks td.TD, rec state.Launch, focus, noWait bool, started func(name string)) (string, error) {
+	task, err := tasks.Show(rec.Task)
+	if err != nil {
+		return "", err
 	}
-	opening := OpeningPrompt(task.ID, name, plans)
+	if task.Status == "closed" || task.Status == "in_review" {
+		return "", r.Store.DeleteLaunch(r.Root, rec.Task)
+	}
+	name, dir := rec.Name, r.Dir(rec.Name)
+	if task.Label("bookmark") != name {
+		if err := tasks.AddLabel(task.ID, "bookmark:"+name); err != nil {
+			return r.undoLaunch(tasks, rec, err)
+		}
+	}
+	if !r.exists(name) {
+		if err := r.JJ.WorkspaceAdd(name, dir, rec.Base); err != nil {
+			return r.undoLaunch(tasks, rec, err)
+		}
+	}
+	if ok, err := r.JJ.Has(jj.Bookmark(name)); err != nil || !ok {
+		if err == nil {
+			err = r.JJ.BookmarkCreate(name, jj.WorkingCopy(name))
+		}
+		if err != nil {
+			return r.undoLaunch(tasks, rec, err)
+		}
+	}
+	err = r.startAgent(rec, dir, focus, noWait)
+	if err == nil {
+		started(name)
+	}
+	return name, errors.Join(err, r.Store.DeleteLaunch(r.Root, rec.Task))
+}
+
+func (r *Repo) startAgent(rec state.Launch, dir string, focus, noWait bool) error {
+	if err := r.Store.SaveRepo(r.Root); err != nil {
+		return err
+	}
+	note, err := r.allowEnv(rec.Name)
+	if err != nil {
+		return err
+	}
+	if err := r.RecordSession(rec.Task, rec.Session); err != nil {
+		return err
+	}
+	label := r.TabLabel(rec.Name)
+	tab, err := r.Herdr.TabID(label)
+	if err != nil {
+		return err
+	}
+	if tab == "" {
+		if err := r.Herdr.OpenAgentTab(r.where(rec.HerdrWorkspace), dir, label, rec.Agent, []string{"TD_TASK=" + rec.Task}, focus); err != nil {
+			return err
+		}
+	}
+	opening := rec.Prompt
 	if note != "" {
 		opening += " " + note
 	}
-	if l.NoWait {
-		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: opening})
+	if noWait {
+		// Queued under the launch's time, a resumed launch rewrites the same
+		// message rather than queueing a second one.
+		return r.Store.Enqueue(state.Message{Repo: r.Root, Name: rec.Name, Text: opening, Queued: rec.At})
 	}
-	return name, r.prompt(name, opening)
+	return r.prompt(rec.Name, opening)
+}
+
+// undoLaunch removes what rec's launch made before cause stopped it. Should
+// that fail too, rec stays for ResumeLaunches to finish.
+func (r *Repo) undoLaunch(tasks td.TD, rec state.Launch, cause error) (string, error) {
+	err := r.Remove(rec.Name)
+	if err == nil {
+		err = r.deleteBookmark(rec.Name)
+	}
+	if err == nil {
+		err = tasks.RemoveLabel(rec.Task, "bookmark:"+rec.Name)
+	}
+	if err == nil {
+		err = r.Store.DeleteLaunch(r.Root, rec.Task)
+	}
+	if err != nil {
+		return rec.Name, fmt.Errorf("%w (and undoing the launch of %s: %v)", cause, rec.Name, err)
+	}
+	return "", cause
 }
 
 // AgentAlive reports whether NAME's tab has an agent in it.
@@ -436,5 +545,11 @@ func (r *Repo) prompt(name, text string) error {
 			return r.Tell(name, text)
 		}
 		time.Sleep(time.Second)
+	}
+}
+
+func (l Launch) started(name string) {
+	if l.Started != nil {
+		l.Started(name)
 	}
 }

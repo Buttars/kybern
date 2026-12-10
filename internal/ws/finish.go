@@ -29,7 +29,7 @@ func (r *Repo) DropBookmark(name string) error {
 		// An untracked remote bookmark ignores the local delete.
 		_ = r.JJ.BookmarkTrack(name, remote)
 	}
-	if err := r.JJ.BookmarkDelete(name); err != nil {
+	if err := r.deleteBookmark(name); err != nil {
 		return err
 	}
 	for _, remote := range remotes {

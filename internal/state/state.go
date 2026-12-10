@@ -21,6 +21,9 @@ import (
 
 type Store struct {
 	Root string
+	// Changed, when set, runs after each record is written or removed. Tests
+	// stop a handler there to check that a rerun finishes its work.
+	Changed func(path string)
 }
 
 // Default is the store under $XDG_STATE_HOME (or ~/.local/state).
@@ -84,7 +87,25 @@ func (s Store) write(p string, v any) error {
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	if err := os.Rename(tmp, p); err != nil {
+		return err
+	}
+	s.changed(p)
+	return nil
+}
+
+func (s Store) remove(p string) error {
+	if err := os.Remove(p); err != nil {
+		return ignoreMissing(err)
+	}
+	s.changed(p)
+	return nil
+}
+
+func (s Store) changed(p string) {
+	if s.Changed != nil {
+		s.Changed(p)
+	}
 }
 
 // read decodes p into v and reports whether it existed.
@@ -235,7 +256,7 @@ func (s Store) LoadPR(repo, name string) (*PR, error) {
 }
 
 func (s Store) DeletePR(repo, name string) error {
-	return ignoreMissing(os.Remove(s.prPath(repo, name)))
+	return s.remove(s.prPath(repo, name))
 }
 
 // PRs lists every followed PR across repos.
@@ -269,7 +290,7 @@ func (s Store) LoadWaiting(repo, name string) (*Waiting, error) {
 }
 
 func (s Store) DeleteWaiting(repo, name string) error {
-	return ignoreMissing(os.Remove(s.waitingPath(repo, name)))
+	return s.remove(s.waitingPath(repo, name))
 }
 
 func (s Store) WaitingOn(repo, parent string) ([]Waiting, error) {
@@ -373,7 +394,7 @@ func (s Store) ReturnNote(repo, task string) (string, error) {
 }
 
 func (s Store) DropReturnNote(repo, task string) error {
-	return ignoreMissing(os.Remove(s.returnNotePath(repo, task)))
+	return s.remove(s.returnNotePath(repo, task))
 }
 
 // Repo is a repo ai-ws has created a workspace in.
@@ -388,7 +409,7 @@ func (s Store) repoPath(root string) string {
 
 func (s Store) SaveRepo(root string) error { return s.write(s.repoPath(root), Repo{Root: root}) }
 
-func (s Store) DeleteRepo(root string) error { return ignoreMissing(os.Remove(s.repoPath(root))) }
+func (s Store) DeleteRepo(root string) error { return s.remove(s.repoPath(root)) }
 
 // Repos lists the roots of every registered repo.
 func (s Store) Repos() ([]string, error) {
@@ -434,7 +455,7 @@ func (s Store) Pending() ([]Message, error) {
 	return out, nil
 }
 
-func (s Store) Done(m Message) error { return ignoreMissing(os.Remove(m.file)) }
+func (s Store) Done(m Message) error { return s.remove(m.file) }
 
 func ignoreMissing(err error) error {
 	if errors.Is(err, os.ErrNotExist) {
@@ -495,7 +516,7 @@ func (s Store) QueueLand(repo, name string) error {
 }
 
 func (s Store) DoneLand(r LandRequest) error {
-	return ignoreMissing(os.Remove(s.landPath(r.Repo, r.Name)))
+	return s.remove(s.landPath(r.Repo, r.Name))
 }
 
 // QueuedLands lists every queued landing across repos.
@@ -545,10 +566,54 @@ func (s Store) LoadValidation(repo, task string) (*Validation, error) {
 }
 
 func (s Store) DeleteValidation(repo, task string) error {
-	return ignoreMissing(os.Remove(s.validationPath(repo, task)))
+	return s.remove(s.validationPath(repo, task))
 }
 
 // Validations lists repo's validations.
 func (s Store) Validations(repo string) ([]Validation, error) {
 	return values(records[Validation](s, s.path("validations", filepath.Base(repo))))
+}
+
+// Launch is an agent launch on a td task, saved before its first side effect
+// and removed after its last, so a launch stopped part way is finished rather
+// than started again under a new name.
+type Launch struct {
+	Repo string `json:"repo"`
+	Task string `json:"task"`
+	// Name is the task's bookmark and workspace.
+	Name string `json:"name"`
+	// On is the bookmark it builds on, "" for trunk, and Base the revset the
+	// workspace is added on.
+	On   string `json:"on,omitempty"`
+	Base string `json:"base"`
+	// Agent is the command its tab runs, and Session the harness session it
+	// starts, recorded for the task.
+	Agent   string  `json:"agent"`
+	Session Session `json:"session"`
+	Prompt  string  `json:"prompt"`
+	// HerdrWorkspace is the herdr workspace ID the tab opens in.
+	HerdrWorkspace string    `json:"herdr_workspace,omitempty"`
+	At             time.Time `json:"at"`
+}
+
+func (s Store) launchPath(repo, task string) string {
+	return s.path("launches", filepath.Base(repo), task+".json")
+}
+
+func (s Store) SaveLaunch(l Launch) error { return s.write(s.launchPath(l.Repo, l.Task), l) }
+
+func (s Store) LoadLaunch(repo, task string) (*Launch, error) {
+	var l Launch
+	ok, err := s.read(s.launchPath(repo, task), &l)
+	if !ok || err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+func (s Store) DeleteLaunch(repo, task string) error { return s.remove(s.launchPath(repo, task)) }
+
+// Launches lists repo's unfinished launches.
+func (s Store) Launches(repo string) ([]Launch, error) {
+	return values(records[Launch](s, s.path("launches", filepath.Base(repo))))
 }

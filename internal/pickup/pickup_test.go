@@ -1,6 +1,7 @@
 package pickup
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -204,11 +205,19 @@ func TestNeedsInfoActions(t *testing.T) {
 
 func TestApply(t *testing.T) {
 	var calls []string
+	var comments []td.Comment
 	fail := ""
 	r := run.Func(func(c run.Cmd) (string, error) {
 		calls = append(calls, c.String())
 		if fail != "" && strings.HasPrefix(c.String(), fail) {
 			return "", errors.New("boom")
+		}
+		switch c.Args[0] {
+		case "comments":
+			data, err := json.Marshal(comments)
+			return string(data), err
+		case "comment":
+			comments = append(comments, td.Comment{Text: c.Args[2], CreatedAt: time.Now().Format(time.RFC3339Nano)})
 		}
 		return "", nil
 	})
@@ -219,25 +228,32 @@ func TestApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"td update a --add-label needs-info",
+		"td comments a --json",
 		"td comment a hi",
+		"td update a --add-label needs-info",
 		"td update b --remove-label needs-info",
 	}
 	if !slices.Equal(calls, want) {
 		t.Fatalf("calls = %q, want %q", calls, want)
 	}
 
-	calls, fail = nil, "td comment"
+	// Stopped after the comment, before the label: the rerun labels the task
+	// without commenting a second time.
+	calls, comments, fail = nil, nil, "td update a"
 	if err := Apply(tdc, actions); err == nil {
-		t.Fatal("want the comment failure returned")
+		t.Fatal("want the label failure returned")
+	}
+	calls, fail = nil, ""
+	if err := Apply(tdc, actions); err != nil {
+		t.Fatal(err)
 	}
 	want = []string{
+		"td comments a --json",
 		"td update a --add-label needs-info",
-		"td comment a hi",
-		"td update a --remove-label needs-info",
+		"td update b --remove-label needs-info",
 	}
-	if !slices.Equal(calls, want) {
-		t.Fatalf("calls = %q, want the label rolled back so the next poll retries", calls)
+	if !slices.Equal(calls, want) || len(comments) != 1 {
+		t.Fatalf("rerun calls = %q, comments = %v, want the label added and one comment", calls, comments)
 	}
 }
 

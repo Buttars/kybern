@@ -11,6 +11,7 @@ import (
 	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/jj"
 	"github.com/Buttars/kybern/internal/pickup"
+	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/ws"
 )
@@ -57,6 +58,25 @@ func Running(tasks []td.Task) int {
 		}
 	}
 	return len(seen)
+}
+
+// ResumeLaunches finishes root's agent launches that stopped part way,
+// whether pickup or `remit run` started them.
+func (d *Daemon) ResumeLaunches(root string) error {
+	repo, err := ws.Open(d.R, d.Store, root)
+	if err != nil {
+		return err
+	}
+	return repo.ResumeLaunches(td.TD{R: d.R, Dir: repo.Root}, func(l state.Launch) {
+		repo.Notify(l.Name, startedOn(l.Task, l.On), "done")
+	})
+}
+
+func startedOn(task, on string) string {
+	if on == "" {
+		return "started on " + task
+	}
+	return "started on " + task + ", stacked on " + on
 }
 
 // PickupRepo starts agents on root's tasks that can be picked up, until the
@@ -124,7 +144,8 @@ func (d *Daemon) PickupRepo(root string) error {
 		}
 		// Eligible has just applied the checks Force skips, so repeating them
 		// would only cost another td list and td dep per launch.
-		name, err := repo.Launch(tasks, ws.Launch{Task: t.ID, On: on, Harness: harness, Config: cfg, NoWait: true, Force: true})
+		started := func(name string) { repo.Notify(name, startedOn(t.ID, on), "done") }
+		name, err := repo.Launch(tasks, ws.Launch{Task: t.ID, On: on, Harness: harness, Config: cfg, NoWait: true, Force: true, Started: started})
 		if err != nil && name == "" {
 			// Nothing was labelled, so the task stays eligible; going on to
 			// the next keeps one bad task from starving the rest.
@@ -138,11 +159,6 @@ func (d *Daemon) PickupRepo(root string) error {
 			repo.Notify(name, "launching an agent for "+t.ID+" failed: "+err.Error(), "request")
 			return errors.Join(append(failed, fmt.Errorf("launching %s: %w", t.ID, err))...)
 		}
-		body := "started on " + t.ID
-		if on != "" {
-			body += ", stacked on " + on
-		}
-		repo.Notify(name, body, "done")
 	}
 	return errors.Join(failed...)
 }

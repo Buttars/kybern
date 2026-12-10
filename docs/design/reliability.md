@@ -53,16 +53,6 @@ never leaves half a record.
 
 These break the rules today. Each is a task.
 
-- **Validation start** labels a task `validating` before it saves the
-  validation record. A crash in between leaves the label with no record, and
-  no handler picks the task up again.
-- **Pickup** creates the workspace and bookmark before it labels the task. A
-  crash in between leaves an orphan workspace, and the retry makes a `-2`
-  sibling.
-- **Merge handling** deletes the PR record before it records the landing. A
-  crash in between loses both.
-- **Needs-info** labels before it comments. A crash in between leaves the
-  label with no comment saying which field is missing.
 - **Stop states without a command:** agent gone, a failed pickup, needs-info,
   a rejection in an unknown repo, and watchd not running (no warning outside
   `approve`).

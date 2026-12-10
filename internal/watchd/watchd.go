@@ -225,6 +225,11 @@ func (d *Daemon) CheckAgents() {
 			}
 			continue
 		}
+		// Before the agent check, which would block a task whose launch
+		// stopped before its agent started.
+		if err := d.ResumeLaunches(root); err != nil {
+			warnf("finishing launches in %s: %v", root, err)
+		}
 		if err := d.CheckRepoAgents(root); err != nil {
 			warnf("checking agents in %s: %v", root, err)
 			// A dead agent still counts until it is blocked, and herdr
@@ -300,10 +305,11 @@ func (d *Daemon) CheckRepoAgents(root string) error {
 			}
 			reason = "agent gone: no agent in tab " + label
 		}
+		// Told first: once blocked, the task is not checked again.
+		repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
 		if err := tasks.Block(task.ID, reason); err != nil {
 			return fmt.Errorf("blocking %s: %w", task.ID, err)
 		}
-		repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
 	}
 	return nil
 }
@@ -323,13 +329,17 @@ func checkConflict(repo *ws.Repo, tasks td.TD, task td.Task, bookmark string) er
 		return err
 	}
 	reason := "rebase conflict in " + change + ": " + strings.Join(files, ", ")
-	if err := tasks.Block(task.ID, reason); err != nil {
-		return fmt.Errorf("blocking %s: %w", task.ID, err)
-	}
+	// Told first: once blocked, the task is not checked again.
 	repo.Notify(bookmark, task.ID+" blocked: "+reason, "request")
 	msg := fmt.Sprintf("Your base was rewritten and the rebase left commit %s conflicted in %s. %s is blocked until you resolve it: fix the conflicts in this workspace (jj new %s, edit the files, jj squash), then run `td unblock %s && td start %s` and carry on.",
 		change, strings.Join(files, ", "), task.ID, change, task.ID, task.ID)
-	return repo.Tell(bookmark, msg)
+	if err := repo.Tell(bookmark, msg); err != nil {
+		return err
+	}
+	if err := tasks.Block(task.ID, reason); err != nil {
+		return fmt.Errorf("blocking %s: %w", task.ID, err)
+	}
+	return nil
 }
 
 // Launching reports whether an open task was updated within ws.AgentGrace, so

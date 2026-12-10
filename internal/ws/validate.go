@@ -38,11 +38,12 @@ func ValidatePrompt(task, bookmark string) string {
 // LaunchValidate starts a validate session on task t, which is in review on
 // its bookmark: a workspace and bookmark stacked on the build's last commit,
 // and a tab running the validate agent. rejected is the review's key
-// (state.Validation.Rejected).
-func (r *Repo) LaunchValidate(tasks td.TD, cfg config.Config, harness string, t td.Task, rejected string) (string, error) {
+// (state.Validation.Rejected). started runs once the session is set up, just
+// before its tab opens.
+func (r *Repo) LaunchValidate(tasks td.TD, cfg config.Config, harness string, t td.Task, rejected string, started func(name string)) (string, error) {
 	bookmark := t.Label("bookmark")
 	rec := state.Validation{Task: t.ID, Rejected: rejected}
-	return r.launchValidation(tasks, cfg, harness, rec, bookmark, bookmark+"-validate", ValidatePrompt(t.ID, bookmark))
+	return r.launchValidation(tasks, cfg, harness, rec, bookmark, bookmark+"-validate", ValidatePrompt(t.ID, bookmark), started)
 }
 
 // EpicValidation is what an epic is validated on: the top bookmark of its
@@ -56,9 +57,9 @@ type EpicValidation struct {
 
 // LaunchEpicValidate starts a validate session on epic, whose tasks are all in
 // review or approved, on the top of their stack.
-func (r *Repo) LaunchEpicValidate(tasks td.TD, cfg config.Config, harness, epic string, v EpicValidation) (string, error) {
+func (r *Repo) LaunchEpicValidate(tasks td.TD, cfg config.Config, harness, epic string, v EpicValidation, started func(name string)) (string, error) {
 	rec := state.Validation{Task: epic, Epic: true, Key: v.Key}
-	return r.launchValidation(tasks, cfg, harness, rec, v.Bookmark, v.Bookmark+"-validate-epic", EpicValidatePrompt(epic, v))
+	return r.launchValidation(tasks, cfg, harness, rec, v.Bookmark, v.Bookmark+"-validate-epic", EpicValidatePrompt(epic, v), started)
 }
 
 // EpicValidatePrompt is an epic validate session's first prompt.
@@ -80,7 +81,7 @@ func EpicValidatePrompt(epic string, v EpicValidation) string {
 
 // launchValidation opens rec's validate session on bookmark, as name or the
 // first free name after it, with prompt as its first prompt.
-func (r *Repo) launchValidation(tasks td.TD, cfg config.Config, harness string, rec state.Validation, bookmark, name, prompt string) (string, error) {
+func (r *Repo) launchValidation(tasks td.TD, cfg config.Config, harness string, rec state.Validation, bookmark, name, prompt string, started func(name string)) (string, error) {
 	b := jj.Bookmark(bookmark)
 	if ok, err := r.JJ.Has(b); err != nil {
 		return "", err
@@ -104,19 +105,25 @@ func (r *Repo) launchValidation(tasks td.TD, cfg config.Config, harness string, 
 	if err != nil {
 		return "", err
 	}
+	// The record comes first, so watchd finds and clears whatever a launch
+	// stopped part way leaves behind; the prompt is queued before the tab
+	// opens, so no agent is left waiting for one.
 	dir := r.Dir(name)
-	if err := r.JJ.WorkspaceAdd(name, dir, base); err != nil {
-		return "", err
-	}
-	if err := r.JJ.BookmarkCreate(name, jj.WorkingCopy(name)); err != nil {
-		return "", err
-	}
-	if err := tasks.AddLabel(rec.Task, Validating); err != nil {
-		return "", errors.Join(err, r.dropValidate(name))
-	}
 	rec.Repo, rec.Name, rec.Since = r.Root, name, time.Now().UTC()
 	if err := r.Store.SaveValidation(rec); err != nil {
-		return name, err
+		return "", err
+	}
+	undo := func(err error) (string, error) {
+		return "", errors.Join(err, r.dropValidate(name), r.Store.DeleteValidation(r.Root, rec.Task))
+	}
+	if err := r.JJ.WorkspaceAdd(name, dir, base); err != nil {
+		return undo(err)
+	}
+	if err := r.JJ.BookmarkCreate(name, jj.WorkingCopy(name)); err != nil {
+		return undo(err)
+	}
+	if err := tasks.AddLabel(rec.Task, Validating); err != nil {
+		return undo(err)
 	}
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return name, err
@@ -128,11 +135,12 @@ func (r *Repo) launchValidation(tasks td.TD, cfg config.Config, harness string, 
 	if note != "" {
 		prompt += " " + note
 	}
-	agent := agentSession(cfg, harness, ValidateAgent, "")
-	if err := r.Herdr.OpenAgentTab(r.where(""), dir, r.TabLabel(name), agent, []string{"TD_TASK=" + rec.Task}, false); err != nil {
+	if err := r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: prompt}); err != nil {
 		return name, err
 	}
-	return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: prompt})
+	started(name)
+	agent := agentSession(cfg, harness, ValidateAgent, "")
+	return name, r.Herdr.OpenAgentTab(r.where(""), dir, r.TabLabel(name), agent, []string{"TD_TASK=" + rec.Task}, false)
 }
 
 // Verdict ends the validation of task id: a pass comments verdict on the

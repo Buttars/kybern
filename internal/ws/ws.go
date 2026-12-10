@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -170,6 +171,15 @@ func (r *Repo) Remove(name string) error {
 	defer unlock()
 	dir := r.Dir(name)
 	if r.exists(name) {
+		names, err := r.JJ.WorkspaceNames()
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(names, name) {
+			// Forgotten by a removal that stopped before deleting the
+			// directory, which found it clean first.
+			return errors.Join(os.RemoveAll(dir), r.CloseTab(name))
+		}
 		clean, err := r.Clean(name)
 		if err != nil {
 			return err

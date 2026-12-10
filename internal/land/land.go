@@ -265,14 +265,12 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	}
 	rec.Head = head[0]
 	rec.Login = l.Login
-	if err := r.Store.SavePR(*rec); err != nil {
-		return err
-	}
+	// Told before the record is saved: saved, the PR is no longer new.
 	if first {
 		l.notify(name, "up for review: "+pr.URL)
 		l.tell(name, fmt.Sprintf("%s is up for review as %s. Stay on it until it merges; review comments and failing checks will be sent to you here. Never merge it yourself.", name, pr.URL))
 	}
-	return nil
+	return r.Store.SavePR(*rec)
 }
 
 // Merged cleans up after NAME's PR merged: bookmarks stacked on it get the
@@ -289,7 +287,18 @@ func (l *Lander) Merged(name string) error {
 	if err != nil {
 		return err
 	}
-	if exists, _ := r.JJ.Has(b); exists {
+	exists, _ := r.JJ.Has(b)
+	if !exists {
+		// A stop between deleting the bookmark here and on its remotes.
+		if remotes, err := r.JJ.BookmarkRemotes(name); err != nil {
+			return err
+		} else if len(remotes) > 0 {
+			if err := r.DropBookmark(name); err != nil {
+				return err
+			}
+		}
+	}
+	if exists {
 		for _, w := range children {
 			base, err := r.JJ.Revs("heads(::" + jj.Bookmark(w.Name) + " & ::" + b + ")")
 			if err != nil || len(base) == 0 {
@@ -306,16 +315,18 @@ func (l *Lander) Merged(name string) error {
 			}
 		}
 	}
-	if err := r.Store.DeletePR(r.Root, name); err != nil {
-		return err
-	}
 	// Approving the bookmark's last task after the merge lands it again; this
 	// tells that Land there is nothing left to do.
 	if err := r.Store.MarkLanded(r.Root, name); err != nil {
 		return err
 	}
 	l.LandWaiting(name)
-	return r.Finish(name)
+	if err := r.Finish(name); err != nil {
+		return err
+	}
+	// Last: until the record goes, the next poll sees the merge again and
+	// redoes whatever a stop left undone.
+	return r.Store.DeletePR(r.Root, name)
 }
 
 // LandWaiting lands the bookmarks that were waiting for parent.
