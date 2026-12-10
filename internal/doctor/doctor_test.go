@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/Buttars/kybern/internal/config"
 	"github.com/Buttars/kybern/internal/doctor"
+	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/testrepo"
 )
@@ -190,6 +193,25 @@ func TestHealthyRepoHasNoFindings(t *testing.T) {
 	})
 	if len(fs) != 0 {
 		t.Fatalf("findings = %+v", fs)
+	}
+}
+
+func TestCorruptRecord(t *testing.T) {
+	var bad string
+	fs := run(t, func(s *setup) {
+		if err := s.e.Store.SavePR(state.PR{Repo: s.e.Root, Name: "good"}); err != nil {
+			t.Fatal(err)
+		}
+		bad = filepath.Join(s.e.Store.Root, "prs", filepath.Base(s.e.Root), "bad.json")
+		if err := os.WriteFile(bad, []byte("{"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	want := []doctor.Finding{{Kind: doctor.KindCorruptRecord, Subject: bad,
+		Message: "does not parse, so ai-ws skips it and whatever it records is not acted on",
+		Fix:     "repair it, or delete it to drop what it records: rm " + bad}}
+	if !slices.Equal(fs, want) {
+		t.Fatalf("findings = %+v, want %+v", fs, want)
 	}
 }
 

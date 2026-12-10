@@ -25,3 +25,5 @@ will follow semver once the first one ships.
 
 - Landing targets trunk's own bookmark, not a merged one beside it.
 - watchd writes its own errors to the debug log.
+- A state record that does not parse is skipped instead of stalling watchd
+  for every repo, and `ai-ws doctor` reports its path.
