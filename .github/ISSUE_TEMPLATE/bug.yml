@@ -1,0 +1,23 @@
+name: Bug
+description: Remit did something it shouldn't, or stopped without saying why
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Include the command, its output, and `ai-ws log` around the time.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: ai-ws doctor
+      description: Output of `ai-ws doctor` in the affected repo.
+      render: text

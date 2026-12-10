@@ -1,0 +1,34 @@
+name: Feature
+description: Propose a new feature or a change to how one behaves
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What you want
+      description: The behaviour, from the user's side.
+    validations:
+      required: true
+  - type: dropdown
+    id: goal
+    attributes:
+      label: Goal or principle it serves
+      description: From ARCHITECTURE.md. A feature that serves none is cut (FEATURES.md).
+      options:
+        - many agents
+        - intent and judgement
+        - keep moving
+        - swappable tools
+        - nothing stops silently
+        - contract ships
+        - one source of truth
+        - one pattern
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why that goal
+      description: How the feature moves Remit toward it.
+    validations:
+      required: true
