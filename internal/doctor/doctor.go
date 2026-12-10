@@ -33,6 +33,7 @@ const (
 	KindReviewNoBookmark = "review-no-bookmark"
 	KindMissingDep       = "missing-dep"
 	KindSplitDeps        = "split-deps"
+	KindCorruptRecord    = "corrupt-record"
 )
 
 // Finding is one problem. Fix is a command to run when the fix is mechanical,
@@ -55,9 +56,17 @@ type Env struct {
 	Harness string
 }
 
-// Check runs every check: configuration first, then tasks by ID.
+// Check runs every check: configuration first, then state, then tasks by ID.
 func Check(e Env) ([]Finding, error) {
 	out := configFindings(e)
+	bad, err := e.Repo.Store.Corrupt()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range bad {
+		out = append(out, Finding{KindCorruptRecord, p, "does not parse, so ai-ws skips it and whatever it records is not acted on",
+			"repair it, or delete it to drop what it records: rm " + p})
+	}
 	tasks, err := taskFindings(e)
 	return append(out, tasks...), err
 }

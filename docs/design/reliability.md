@@ -63,8 +63,6 @@ These break the rules today. Each is a task.
   crash in between loses both.
 - **Needs-info** labels before it comments. A crash in between leaves the
   label with no comment saying which field is missing.
-- **Listing state** aborts on one corrupt record, stalling that handler for
-  every repo.
 - **Stop states without a command:** agent gone, a failed pickup, needs-info,
   a rejection in an unknown repo, and watchd not running (no warning outside
   `approve`).

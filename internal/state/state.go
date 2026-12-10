@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/Buttars/kybern/internal/logx"
 )
 
 type Store struct {
@@ -95,10 +97,12 @@ func (s Store) read(p string, v any) (bool, error) {
 		return false, err
 	}
 	if err := json.Unmarshal(data, v); err != nil {
-		return false, fmt.Errorf("%s: %w", p, err)
+		return false, fmt.Errorf("%s: %w: %w", p, errCorrupt, err)
 	}
 	return true, nil
 }
+
+var errCorrupt = errors.New("record does not parse")
 
 func (s Store) list(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
@@ -116,6 +120,88 @@ func (s Store) list(dir string) ([]string, error) {
 	}
 	sort.Strings(files)
 	return files, nil
+}
+
+type record[T any] struct {
+	v    T
+	path string
+}
+
+// records decodes every record in dirs. One that doesn't parse is skipped and
+// its path returned in bad, so it stalls no other record; Corrupt reports it.
+func records[T any](s Store, dirs ...string) (ok []record[T], bad []string, err error) {
+	for _, dir := range dirs {
+		files, err := s.list(dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, f := range files {
+			var v T
+			if _, err := s.read(f, &v); err != nil {
+				if !errors.Is(err, errCorrupt) {
+					return nil, nil, err
+				}
+				logx.Printf("skipped corrupt record %v", err)
+				bad = append(bad, f)
+				continue
+			}
+			ok = append(ok, record[T]{v, f})
+		}
+	}
+	return ok, bad, nil
+}
+
+func values[T any](rs []record[T], _ []string, err error) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	var out []T
+	for _, r := range rs {
+		out = append(out, r.v)
+	}
+	return out, nil
+}
+
+// allRepos decodes the records of kind across every repo.
+func allRepos[T any](s Store, kind string) ([]record[T], []string, error) {
+	entries, err := os.ReadDir(s.path(kind))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var dirs []string
+	for _, e := range entries {
+		if e.IsDir() {
+			dirs = append(dirs, s.path(kind, e.Name()))
+		}
+	}
+	return records[T](s, dirs...)
+}
+
+func corrupt[T any](_ []record[T], bad []string, err error) ([]string, error) { return bad, err }
+
+// Corrupt lists the paths of the records the listings skip because they don't
+// parse.
+func (s Store) Corrupt() ([]string, error) {
+	var all []string
+	for _, scan := range []func() ([]string, error){
+		func() ([]string, error) { return corrupt(allRepos[PR](s, "prs")) },
+		func() ([]string, error) { return corrupt(allRepos[Waiting](s, "waiting")) },
+		func() ([]string, error) { return corrupt(records[Repo](s, s.path("repos"))) },
+		func() ([]string, error) { return corrupt(records[Message](s, s.path("queue"))) },
+		func() ([]string, error) { return corrupt(allRepos[LandRequest](s, "lands")) },
+		func() ([]string, error) { return corrupt(allRepos[Validation](s, "validations")) },
+	} {
+		bad, err := scan()
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, bad...)
+	}
+	sort.Strings(all)
+	return all, nil
 }
 
 // PR is a pull request being followed until it merges.
@@ -153,30 +239,7 @@ func (s Store) DeletePR(repo, name string) error {
 }
 
 // PRs lists every followed PR across repos.
-func (s Store) PRs() ([]PR, error) {
-	repos, err := os.ReadDir(s.path("prs"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var prs []PR
-	for _, r := range repos {
-		files, err := s.list(s.path("prs", r.Name()))
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			var pr PR
-			if _, err := s.read(f, &pr); err != nil {
-				return nil, err
-			}
-			prs = append(prs, pr)
-		}
-	}
-	return prs, nil
-}
+func (s Store) PRs() ([]PR, error) { return values(allRepos[PR](s, "prs")) }
 
 // Waiting is a bookmark whose landing waits for bookmarks below it.
 type Waiting struct {
@@ -210,16 +273,12 @@ func (s Store) DeleteWaiting(repo, name string) error {
 }
 
 func (s Store) WaitingOn(repo, parent string) ([]Waiting, error) {
-	files, err := s.list(s.path("waiting", filepath.Base(repo)))
+	all, err := values(records[Waiting](s, s.path("waiting", filepath.Base(repo))))
 	if err != nil {
 		return nil, err
 	}
 	var out []Waiting
-	for _, f := range files {
-		var w Waiting
-		if _, err := s.read(f, &w); err != nil {
-			return nil, err
-		}
+	for _, w := range all {
 		for _, p := range w.Parents {
 			if p == parent {
 				out = append(out, w)
@@ -333,16 +392,12 @@ func (s Store) DeleteRepo(root string) error { return ignoreMissing(os.Remove(s.
 
 // Repos lists the roots of every registered repo.
 func (s Store) Repos() ([]string, error) {
-	files, err := s.list(s.path("repos"))
+	repos, err := values(records[Repo](s, s.path("repos")))
 	if err != nil {
 		return nil, err
 	}
 	var roots []string
-	for _, f := range files {
-		var r Repo
-		if _, err := s.read(f, &r); err != nil {
-			return nil, err
-		}
+	for _, r := range repos {
 		roots = append(roots, r.Root)
 	}
 	return roots, nil
@@ -367,18 +422,14 @@ func (s Store) Enqueue(m Message) error {
 
 // Pending lists queued messages, oldest first.
 func (s Store) Pending() ([]Message, error) {
-	files, err := s.list(s.path("queue"))
+	rs, _, err := records[Message](s, s.path("queue"))
 	if err != nil {
 		return nil, err
 	}
 	var out []Message
-	for _, f := range files {
-		var m Message
-		if _, err := s.read(f, &m); err != nil {
-			return nil, err
-		}
-		m.file = f
-		out = append(out, m)
+	for _, r := range rs {
+		r.v.file = r.path
+		out = append(out, r.v)
 	}
 	return out, nil
 }
@@ -449,28 +500,7 @@ func (s Store) DoneLand(r LandRequest) error {
 
 // QueuedLands lists every queued landing across repos.
 func (s Store) QueuedLands() ([]LandRequest, error) {
-	repos, err := os.ReadDir(s.path("lands"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []LandRequest
-	for _, r := range repos {
-		files, err := s.list(s.path("lands", r.Name()))
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			var req LandRequest
-			if _, err := s.read(f, &req); err != nil {
-				return nil, err
-			}
-			out = append(out, req)
-		}
-	}
-	return out, nil
+	return values(allRepos[LandRequest](s, "lands"))
 }
 
 // Validation is a validate session on one review of a task. It stays once a
@@ -520,17 +550,5 @@ func (s Store) DeleteValidation(repo, task string) error {
 
 // Validations lists repo's validations.
 func (s Store) Validations(repo string) ([]Validation, error) {
-	files, err := s.list(s.path("validations", filepath.Base(repo)))
-	if err != nil {
-		return nil, err
-	}
-	var out []Validation
-	for _, f := range files {
-		var v Validation
-		if _, err := s.read(f, &v); err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, nil
+	return values(records[Validation](s, s.path("validations", filepath.Base(repo))))
 }

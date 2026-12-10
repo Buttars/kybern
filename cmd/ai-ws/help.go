@@ -60,7 +60,8 @@ COMMANDS
                            config.json does not parse, $HERDR_AGENT or a configured
                            harness ai-ws doesn't know (claude, opencode), an agent
                            without settings for $HERDR_AGENT's harness, an invalid
-                           ai-ws.max-agents. Changes nothing; exits 1 when it finds
+                           ai-ws.max-agents. State: a record that does not parse,
+                           which ai-ws skips. Changes nothing; exits 1 when it finds
                            anything. --json prints a JSON array of {kind, subject,
                            message, fix}
   ai-ws whoami             print the GitHub account this repo is handled as
