@@ -10,6 +10,7 @@ import (
 	"github.com/Buttars/kybern/internal/gh"
 	"github.com/Buttars/kybern/internal/land"
 	"github.com/Buttars/kybern/internal/run"
+	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/testrepo"
 )
 
@@ -134,12 +135,62 @@ func TestUncommittedChangesKeepWorkspace(t *testing.T) {
 	if len(msgs) != 1 || !strings.Contains(msgs[0].Text, "uncommitted") {
 		t.Fatalf("queued = %+v", msgs)
 	}
+	sessionFixes(t, e, msgs[0].Text, "w1")
+}
+
+// sessionFixes checks a refusal the session must fix: the session is told to
+// hand off rather than land, and the user is told the command that lands it.
+func sessionFixes(t *testing.T, e *testrepo.Env, told, name string) {
+	t.Helper()
+	if !strings.Contains(told, "td handoff") || strings.Contains(told, "run `ai-ws land") {
+		t.Fatalf("session told %q, want it to hand off, not land", told)
+	}
+	asked := e.Called("herdr", "notification")
+	if len(asked) == 0 || !strings.Contains(asked[len(asked)-1], "ai-ws land "+name) {
+		t.Fatalf("notifications = %v, want the last to name 'ai-ws land %s'", asked, name)
+	}
+}
+
+func TestUnapprovedTaskRefused(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.Tab("w1", "idle")
+	e.Tasks = []td.Task{
+		{ID: "td-1", Status: "closed", Labels: []string{"bookmark:w1"}},
+		{ID: "td-2", Status: "in_review", Labels: []string{"bookmark:w1"}},
+		// Another repo's bookmark of the same name.
+		{ID: "td-3", Status: "open", Labels: []string{"bookmark:w1", "repo:elsewhere"}},
+	}
+	l := lander(e)
+
+	if err := l.Land("w1"); !errors.Is(err, land.ErrNotLanded) {
+		t.Fatalf("err = %v, want ErrNotLanded", err)
+	}
+	if len(e.PRs) != 0 || len(e.Called("jj", "git push")) != 0 {
+		t.Fatal("pushed or opened a PR for an unapproved bookmark")
+	}
+	asked := e.Called("herdr", "notification")
+	if len(asked) != 1 || !strings.Contains(asked[0], "td-2") || strings.Contains(asked[0], "td-1") || strings.Contains(asked[0], "td-3") {
+		t.Fatalf("notifications = %v, want one naming td-2 only", asked)
+	}
+	if msgs, _ := e.Store.Pending(); len(msgs) != 0 {
+		t.Fatalf("session told %+v; an unapproved landing is the user's", msgs)
+	}
+
+	e.Tasks[1].Status = "closed"
+	if err := l.Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.PRs) != 1 {
+		t.Fatalf("PRs = %d after approval, want 1", len(e.PRs))
+	}
 }
 
 func TestConflictRevertsOnlyTheRebase(t *testing.T) {
 	e := testrepo.New(t)
 	e.Workspace("c1", "master", "a.txt", "mine\n")
 	e.Workspace("other", "master", "o.txt", "o\n")
+	e.Tab("c1", "working")
 	e.JJ("new", "master", "-m", "trunk side")
 	e.Write("", "a.txt", "theirs\n")
 	e.JJ("bookmark", "set", "master", "-r", "@")
@@ -167,6 +218,11 @@ func TestConflictRevertsOnlyTheRebase(t *testing.T) {
 	if len(e.PRs) != 0 {
 		t.Fatal("PR opened for a conflicting bookmark")
 	}
+	msgs, _ := e.Store.Pending()
+	if len(msgs) != 1 {
+		t.Fatalf("queued = %+v", msgs)
+	}
+	sessionFixes(t, e, msgs[0].Text, "c1")
 }
 
 func TestStackedLandsAfterSquashedParent(t *testing.T) {
@@ -327,6 +383,7 @@ func TestCommitsOffTheBookmarkRefused(t *testing.T) {
 	if len(msgs) != 1 || !strings.Contains(msgs[0].Text, "don't descend from w1") {
 		t.Fatalf("queued = %+v", msgs)
 	}
+	sessionFixes(t, e, msgs[0].Text, "w1")
 }
 
 func TestApprovingAfterTheMergeLandsNothing(t *testing.T) {

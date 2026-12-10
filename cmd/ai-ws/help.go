@@ -19,7 +19,11 @@ COMMANDS
                            unblocked), resuming its session where the harness can. --no-focus leaves focus where it is (W in td
                            monitor uses it)
   ai-ws land NAME          recovery: retry landing NAME after a refusal that names this
-                           command (approval queues it for watchd otherwise). Moves NAME
+                           command (approval queues it for watchd otherwise). Refused
+                           while any task with bookmark:NAME is not approved (closed).
+                           A refusal its agent must fix (uncommitted changes, commits off
+                           the bookmark, a conflict) asks the agent to fix it and hand
+                           off; then you run this command. Moves NAME
                            forward over commits its agent made past it, rebases it onto
                            trunk(), then opens a PR and hands it to the agent, or pushes
                            it as trunk when the repo sets ai-ws.land=push. Waits while a
