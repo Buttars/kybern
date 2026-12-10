@@ -122,3 +122,5 @@ nix develop --command go test ./...
 ```
 
 The landing tests drive real jj and git, which the dev shell provides.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers proposing and landing a change, and
+[CHANGELOG.md](CHANGELOG.md) what has changed.
