@@ -7,6 +7,14 @@ will follow semver once the first one ships.
 
 ### Changed
 
+- The CLI is `remit`. Its commands are `run`, `land`, `done`, `prune`,
+  `pickup`, `status`, `doctor`, `log`, `watchd`, `session tell`,
+  `task verdict` and `task reply`. Wherever a command takes WORK, you can give
+  a task ID or a bookmark name. Flags can go anywhere, and free text goes in
+  `-m`. Errors go to stderr prefixed `remit:`, and a usage error exits 2.
+  `remit help` lists the commands by journey stage.
+- Validate sessions give their verdict with `remit task verdict`, and replies
+  on a PR use `remit task reply`. Both act on the session's own task.
 - watchd is the only landing path: approval queues the bookmark and watchd
   lands it. `ai-ws land` remains as the recovery command a refused landing
   names.
@@ -18,6 +26,12 @@ will follow semver once the first one ships.
 - `ai-ws land` refuses a bookmark while any of its tasks is not approved. A
   refusal the agent must fix asks it to fix and hand off, and tells the user
   to run `ai-ws land`; agents no longer land their own work.
+
+### Deprecated
+
+- `ai-ws` still runs its old commands for one release. It prints the `remit`
+  command to use instead. `ai-ws whoami` has no `remit` command until
+  `remit doctor` shows the account.
 
 ### Removed
 

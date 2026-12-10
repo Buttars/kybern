@@ -107,7 +107,7 @@ func TestRejectedWithClosedTabIsBlockedNotRelaunched(t *testing.T) {
 	if got := e.Called("td", "block"); len(got) != 1 || !strings.Contains(got[0], "tab ai · proj-fix closed") {
 		t.Fatalf("block = %v", got)
 	}
-	if n := e.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "ai-ws task td-1") {
+	if n := e.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "remit run td-1") {
 		t.Fatalf("notifications = %v, want the restart command once", n)
 	}
 	note, err := e.Store.ReturnNote(e.Root, "td-1")
@@ -213,7 +213,7 @@ func TestRejectedWithoutPickupIsToldButNotRelaunched(t *testing.T) {
 	if got := e2.Called("herdr", "tab create"); len(got) != 0 {
 		t.Fatalf("relaunched without pickup: %v", got)
 	}
-	if n := e2.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "ai-ws task td-1") {
+	if n := e2.Called("herdr", "notification"); len(n) != 1 || !strings.Contains(n[0], "remit run td-1") {
 		t.Fatalf("notifications = %v, want the restart command", n)
 	}
 }

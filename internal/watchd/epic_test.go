@@ -100,7 +100,7 @@ func TestEpicValidatesOnTopOfStackOnceEveryTaskIsInReview(t *testing.T) {
 		t.Fatalf("labels = %v", labels(e, "td-e"))
 	}
 	p := epicPrompts(e)
-	if len(p) != 1 || !strings.Contains(p[0], "ai-ws validate gap td-e") || !strings.Contains(p[0], "depending on td-2") ||
+	if len(p) != 1 || !strings.Contains(p[0], "remit task verdict gap") || !strings.Contains(p[0], "depending on td-2") ||
 		strings.Contains(p[0], "Gaps were found before") {
 		t.Fatalf("prompts = %v", p)
 	}

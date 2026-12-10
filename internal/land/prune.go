@@ -14,11 +14,11 @@ import (
 // commits in trunk). Open PRs it finds are followed from then on. skip is a
 // workspace directory to leave alone, the caller's own. A workspace whose
 // bookmark is gone goes only when deleted is set: one is briefly bookmarkless
-// while ai-ws creates it, so watchd leaves that case to `ai-ws prune`.
+// while ai-ws creates it, so watchd leaves that case to `remit prune`.
 func (l *Lander) Prune(skip string, deleted bool) error {
 	repo := l.Repo
 	if err := repo.JJ.Fetch(); err != nil {
-		fmt.Fprintln(os.Stderr, "ai-ws: fetch failed, using local bookmarks:", err)
+		fmt.Fprintln(os.Stderr, "remit: fetch failed, using local bookmarks:", err)
 	}
 	names, err := repo.JJ.WorkspaceNames()
 	if err != nil {
@@ -43,15 +43,15 @@ func (l *Lander) Prune(skip string, deleted bool) error {
 		}
 		if exists && !inTrunk {
 			if err := l.followPR(name); err != nil {
-				fmt.Fprintf(os.Stderr, "ai-ws: %s: %v\n", name, err)
+				fmt.Fprintf(os.Stderr, "remit: %s: %v\n", name, err)
 			}
 			continue
 		}
 		if err := repo.Remove(name); err != nil {
-			fmt.Fprintf(os.Stderr, "ai-ws: kept %s: %v\n", name, err)
+			fmt.Fprintf(os.Stderr, "remit: kept %s: %v\n", name, err)
 			continue
 		}
-		fmt.Println("ai-ws: pruned", name)
+		fmt.Println("remit: pruned", name)
 		l.LandWaiting(name)
 	}
 	return nil

@@ -1,6 +1,6 @@
 // Package doctor lists the tasks and configuration in a repo that need the
 // user's attention. It only reads, and judges each problem with the same
-// functions pickup, ai-ws task and watchd act on, so it reports what they
+// functions pickup, remit run and watchd act on, so it reports what they
 // would trip over.
 package doctor
 
@@ -76,7 +76,7 @@ func configFindings(e Env) []Finding {
 	h := ws.HarnessName(e.Harness)
 	known := strings.Join(ws.Harnesses, ", ")
 	if !slices.Contains(ws.Harnesses, h) {
-		out = append(out, Finding{KindHarness, "$HERDR_AGENT", fmt.Sprintf("harness %q is not one ai-ws knows (%s)", h, known),
+		out = append(out, Finding{KindHarness, "$HERDR_AGENT", fmt.Sprintf("harness %q is not one Remit knows (%s)", h, known),
 			"set HERDR_AGENT to one of " + known})
 	}
 	if n, err := watchd.MaxAgents(e.Repo); err != nil {
@@ -91,7 +91,7 @@ func configFindings(e Env) []Finding {
 		by := e.Cfg.Agents[name]
 		for _, k := range slices.Sorted(maps.Keys(by)) {
 			if !slices.Contains(ws.Harnesses, k) {
-				out = append(out, Finding{KindHarness, "agent " + name, fmt.Sprintf("has settings for harness %q, which is not one ai-ws knows (%s)", k, known),
+				out = append(out, Finding{KindHarness, "agent " + name, fmt.Sprintf("has settings for harness %q, which is not one Remit knows (%s)", k, known),
 					"remove or rename ai.ws.agents." + name + "." + k})
 			}
 		}
@@ -168,7 +168,7 @@ func taskFindings(e Env) ([]Finding, error) {
 			}
 			if skip == watchd.SplitDeps {
 				add(KindSplitDeps, skip+", so watchd will not pick it up",
-					"choose the bookmark it builds on (ai-ws task "+t.ID+" --on …), or land one dependency first")
+					"choose the bookmark it builds on (remit run "+t.ID+" --on …), or land one dependency first")
 			}
 		}
 	}
@@ -183,8 +183,8 @@ func bookmarkFinding(e Env, t td.Task, b string) (*Finding, error) {
 	}
 	if target == nil {
 		r := t.Label("repo")
-		return &Finding{KindUnknownRepo, t.ID, "repo:" + r + " names a repo ai-ws has not registered, so watchd can't reach its bookmark " + b,
-			"run ai-ws pickup on in " + r + " to register it, or correct the label: td update " + t.ID + " --remove-label repo:" + r}, nil
+		return &Finding{KindUnknownRepo, t.ID, "repo:" + r + " names a repo Remit has not registered, so watchd can't reach its bookmark " + b,
+			"run remit pickup on in " + r + " to register it, or correct the label: td update " + t.ID + " --remove-label repo:" + r}, nil
 	}
 	exists, err := target.JJ.Has(jj.Bookmark(b))
 	if err != nil {
@@ -212,7 +212,7 @@ func bookmarkFinding(e Env, t td.Task, b string) (*Finding, error) {
 	if err != nil || alive {
 		return nil, err
 	}
-	fix := "ai-ws task " + t.ID
+	fix := "remit run " + t.ID
 	if target != e.Repo {
 		fix = "cd " + target.Root + " && " + fix
 	}

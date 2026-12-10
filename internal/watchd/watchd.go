@@ -120,13 +120,13 @@ func (d *Daemon) landQueued(req state.LandRequest) error {
 		err = l.Land(req.Name)
 	}
 	if err != nil && !errors.Is(err, land.ErrNotLanded) {
-		repo.Notify(req.Name, "not landed: "+err.Error()+"; run 'ai-ws land "+req.Name+"' to retry", "request")
+		repo.Notify(req.Name, "not landed: "+err.Error()+"; run 'remit land "+req.Name+"' to retry", "request")
 	}
 	return nil
 }
 
 // PruneAll removes finished workspaces in every registered repo, so agents
-// and the user don't have to run `ai-ws prune`.
+// and the user don't have to run `remit prune`.
 func (d *Daemon) PruneAll() {
 	roots, err := d.Store.Repos()
 	if err != nil {
@@ -159,7 +159,7 @@ func (d *Daemon) PollPR(rec state.PR) error {
 	if err != nil {
 		return err
 	}
-	// The landing lock keeps a concurrent `ai-ws land` from rewriting the record.
+	// The landing lock keeps a concurrent `remit land` from rewriting the record.
 	unlock, err := d.Store.Lock("land-" + repo.Name + "-" + rec.Name)
 	if err != nil {
 		return err
@@ -178,7 +178,7 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		repo.Notify(rec.Name, "merged: "+pr.URL, "done")
 		return l.Merged(rec.Name)
 	case "CLOSED":
-		repo.Notify(rec.Name, "closed without merging; workspace kept (remove it with 'ai-ws done "+rec.Name+"')", "request")
+		repo.Notify(rec.Name, "closed without merging; workspace kept (remove it with 'remit done "+rec.Name+"')", "request")
 		return d.Store.DeletePR(rec.Repo, rec.Name)
 	}
 	// A PR whose workspace is gone is still followed: its merge has to land
@@ -190,8 +190,8 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		return err
 	}
 	if count, authors, latest := Activity(pr, inline, rec.SeenAt); count > 0 {
-		msg := fmt.Sprintf("PR %s has %d new review comment(s) from %s: gh pr view %d --comments, and inline ones with gh api repos/{owner}/{repo}/pulls/%d/comments. Fix them here, push with `jj git push -b %s`, and answer on the PR with `ai-ws reply %d \"...\"`. Never merge it.",
-			pr.URL, count, strings.Join(authors, ", "), pr.Number, pr.Number, rec.Name, pr.Number)
+		msg := fmt.Sprintf("PR %s has %d new review comment(s) from %s: gh pr view %d --comments, and inline ones with gh api repos/{owner}/{repo}/pulls/%d/comments. Fix them here, push with `jj git push -b %s`, and answer on the PR with `remit task reply -m \"...\"`. Never merge it.",
+			pr.URL, count, strings.Join(authors, ", "), pr.Number, pr.Number, rec.Name)
 		if err := repo.Tell(rec.Name, msg); err != nil {
 			return err
 		}
@@ -374,7 +374,7 @@ func Activity(pr *gh.PR, inline []gh.InlineComment, seen string) (count int, aut
 }
 
 // warnf reports what watchd carries on past. The service's stderr goes to
-// the journal, which ai-ws log does not read, so it is logged as well.
+// the journal, which remit log does not read, so it is logged as well.
 func warnf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "watchd: "+format+"\n", args...)
 	logx.Printf(format, args...)

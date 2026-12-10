@@ -32,8 +32,7 @@ func IsValidating(t td.Task) bool {
 // ValidatePrompt is a validate session's first prompt.
 func ValidatePrompt(task, bookmark string) string {
 	return "Validate " + task + ": check the work on bookmark " + bookmark + ", checked out in this workspace, against what " + task +
-		" was meant to deliver (td show " + task + "). Don't change the work. Give your verdict with `ai-ws validate pass " + task +
-		" \"<what you checked>\"`, or `ai-ws validate fail " + task + " \"<what is missing or wrong>\"`, which returns it to its build session."
+		" was meant to deliver (td show " + task + "). Don't change the work. Give your verdict with `remit task verdict pass -m \"<what you checked>\"`, or `remit task verdict fail -m \"<what is missing or wrong>\"`, which returns it to its build session."
 }
 
 // LaunchValidate starts a validate session on task t, which is in review on
@@ -70,13 +69,13 @@ func EpicValidatePrompt(epic string, v EpicValidation) string {
 		p += " Gaps were found before: read the gap reports and accepted gaps in `td comments " + epic +
 			"`, check that the fixes closed them, and check every outcome again, not only those."
 	}
-	return p + " If every outcome is met, run `ai-ws validate pass " + epic + " \"<what you checked>\"`." +
-		" Otherwise run `ai-ws validate gap " + epic + " \"<report>\"`, the report giving for each gap what is missing, the evidence and your recommended fixes;" +
+	return p + " If every outcome is met, run `remit task verdict pass -m \"<what you checked>\"`." +
+		" Otherwise run `remit task verdict gap -m \"<report>\"`, the report giving for each gap what is missing, the evidence and your recommended fixes;" +
 		" it blocks " + epic + " and asks the user to steer. Then wait for the user. Once they decide, create each fix they agree to as a specified task in the epic:" +
 		" `td create \"<fix>\" --type task --parent " + epic + " -d \"<goal>\" --acceptance \"<criteria>\" --depends-on <id>`," +
 		" the first depending on " + v.TopTask + " and each next one on the one before, so they stack on " + v.Bookmark + "." +
-		" Record each gap they dismiss with `td comment " + epic + " \"Accepted gap: <gap>\"`, then run `ai-ws validate steered " + epic + "`." +
-		" If they dismiss every gap, run `ai-ws validate pass " + epic + " \"<what you checked>\"` instead."
+		" Record each gap they dismiss with `td comment " + epic + " \"Accepted gap: <gap>\"`, then run `remit task verdict steered`." +
+		" If they dismiss every gap, run `remit task verdict pass -m \"<what you checked>\"` instead."
 }
 
 // launchValidation opens rec's validate session on bookmark, as name or the
@@ -183,7 +182,7 @@ func (r *Repo) Verdict(tasks td.TD, id string, pass bool, verdict string) error 
 
 func (r *Repo) epicPass(tasks td.TD, rec *state.Validation, pass bool, verdict string) error {
 	if !pass {
-		return fmt.Errorf("epic %s can't fail validation: report its gaps with ai-ws validate gap %s", rec.Task, rec.Task)
+		return fmt.Errorf("epic %s can't fail validation: report its gaps with remit task verdict gap -m TEXT", rec.Task)
 	}
 	if rec.Verdict == "gap" {
 		if err := tasks.Unblock(rec.Task); err != nil {
@@ -266,7 +265,7 @@ func (r *Repo) Steered(tasks td.TD, known []string, id string) error {
 	}
 	switch {
 	case len(fixes) == 0:
-		return fmt.Errorf("epic %s has no open fix tasks; create them with td create --parent %s, or run ai-ws validate pass %s if every gap was dismissed", id, id, id)
+		return fmt.Errorf("epic %s has no open fix tasks; create them with td create --parent %s, or run remit task verdict pass -m TEXT if every gap was dismissed", id, id)
 	case len(unspecified) > 0:
 		return fmt.Errorf("fix tasks are not specified: %s", strings.Join(unspecified, ", "))
 	}
@@ -289,7 +288,7 @@ func (r *Repo) Steered(tasks td.TD, known []string, id string) error {
 // removeLanded keeps one.
 func (r *Repo) ClearValidation(rec state.Validation) error {
 	if err := r.Remove(rec.Name); err != nil {
-		r.Notify(rec.Name, "validation over, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'ai-ws done "+rec.Name+"'", "request")
+		r.Notify(rec.Name, "validation over, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'remit done "+rec.Name+"'", "request")
 	}
 	if err := r.deleteBookmark(rec.Name); err != nil {
 		return err

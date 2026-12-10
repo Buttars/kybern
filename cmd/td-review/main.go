@@ -41,7 +41,7 @@ const help = `td-review: read and land the work behind td tasks.
 
 Tasks link to work through labels: bookmark:NAME, plus repo:<dir> when the bookmark
 lives in another repo under ~/Projects. In td monitor, d runs td-review on the
-selected task. Setup and configuration: ai-ws --help.
+selected task. Setup and configuration: remit help config.
 `
 
 func usage() {

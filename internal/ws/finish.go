@@ -11,7 +11,7 @@ import (
 // already records what the session did, so nothing is asked of its agent.
 func (r *Repo) Finish(name string) error {
 	if err := r.Remove(name); err != nil {
-		r.Notify(name, "landed, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'ai-ws done "+name+"'", "request")
+		r.Notify(name, "landed, but kept its workspace: "+err.Error()+"; save or discard its changes, then run 'remit done "+name+"'", "request")
 	}
 	return nil
 }
@@ -63,7 +63,7 @@ func (r *Repo) DropPlan(name string) error {
 			return err
 		}
 		if len(work) > 0 {
-			r.Notify(name, fmt.Sprintf("plan approved, but %s carries %d commit(s) a plan should not have: %s; land them with 'ai-ws land %s' or abandon them, then run 'ai-ws done %s' and 'jj bookmark delete %s'",
+			r.Notify(name, fmt.Sprintf("plan approved, but %s carries %d commit(s) a plan should not have: %s; land them with 'remit land %s' or abandon them, then run 'remit done %s' and 'jj bookmark delete %s'",
 				name, len(work), strings.Join(work, ", "), name, name, name), "request")
 			return nil
 		}
@@ -75,7 +75,7 @@ func (r *Repo) DropPlan(name string) error {
 		}
 	}
 	if err := r.Remove(name); err != nil {
-		r.Notify(name, "plan approved and bookmark dropped, but kept its workspace: "+err.Error()+"; run 'ai-ws done "+name+"'", "request")
+		r.Notify(name, "plan approved and bookmark dropped, but kept its workspace: "+err.Error()+"; run 'remit done "+name+"'", "request")
 		return nil
 	}
 	r.Notify(name, "plan approved; bookmark and workspace dropped", "done")

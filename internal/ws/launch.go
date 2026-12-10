@@ -162,7 +162,7 @@ func startable(t td.Task, known []string) error {
 	return nil
 }
 
-const forceHint = "; ai-ws task --force starts it anyway"
+const forceHint = "; remit run --force starts it anyway"
 
 // ready refuses a task an agent could make no progress on: one pickup.Blockers
 // stops, or an epic none of whose open children could start.
@@ -418,7 +418,7 @@ func (r *Repo) prompt(name, text string) error {
 			}
 			if agent != nil && agent.Idle() {
 				if err := r.Herdr.Prompt(agent.PaneID, text); err != nil {
-					fmt.Fprintf(os.Stderr, "ai-ws: prompting %s: %v; queued for watchd\n", name, err)
+					fmt.Fprintf(os.Stderr, "remit: prompting %s: %v; queued for watchd\n", name, err)
 					return r.Tell(name, text)
 				}
 				return nil

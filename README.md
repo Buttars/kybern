@@ -5,7 +5,8 @@ judgement. You write tasks and approve results; Remit starts a session on
 each task in its own jj workspace, stacks dependent work, returns rejections,
 validates the result and lands what you approve as a PR or a push to trunk.
 
-The CLI is still called `ai-ws`. The design is in
+The CLI is `remit`; `ai-ws` still runs the same commands for one release and
+prints the `remit` command to use instead. The design is in
 [ARCHITECTURE.md](ARCHITECTURE.md), the vocabulary in
 [CONTEXT.md](CONTEXT.md), and the decisions in [docs/adr](docs/adr).
 
@@ -36,7 +37,7 @@ full home-manager setup: environment, config file and the watchd service.
 1. Install the binaries:
 
    ```sh
-   go install github.com/Buttars/kybern/cmd/ai-ws@latest
+   go install github.com/Buttars/kybern/cmd/remit@latest
    go install github.com/Buttars/kybern/cmd/td-review@latest
    git clone -b nix https://github.com/Buttars/td && (cd td && go install .)
    ```
@@ -46,7 +47,7 @@ full home-manager setup: environment, config file and the watchd service.
    ```sh
    export TD_REVIEW_COMMAND="td-review"
    export TD_GO_COMMAND="td-review go"
-   export TD_SEND_COMMAND="ai-ws task --no-focus"
+   export TD_SEND_COMMAND="remit run --no-focus"
    export TD_CLOSE_HOOK="td-review --closed"
    export HERDR_AGENT=opencode   # or claude (the default)
    ```
@@ -81,7 +82,7 @@ full home-manager setup: environment, config file and the watchd service.
    Description=ai-ws watchd
 
    [Service]
-   ExecStart=%h/go/bin/ai-ws watchd
+   ExecStart=%h/go/bin/remit watchd
    Environment=HERDR_AGENT=opencode
    Environment=PATH=%h/go/bin:/usr/local/bin:/usr/bin:/bin
    Restart=on-failure
@@ -96,7 +97,7 @@ full home-manager setup: environment, config file and the watchd service.
 
    Make sure the service's `PATH` reaches every tool above.
 
-5. Check the setup: `ai-ws doctor` in a repo lists anything missing.
+5. Check the setup: `remit doctor` in a repo lists anything missing.
 
 Release binaries are planned (see the roadmap in ARCHITECTURE.md).
 
@@ -107,13 +108,13 @@ In a jj repo with td initialised (`td init`):
 ```sh
 td create "Add a health check" --type task \
   -d "Expose /healthz" --acceptance "GET /healthz returns 200; go test passes"
-ai-ws task <id>        # start a session on it now
-ai-ws pickup on        # or let watchd start sessions on specified tasks itself
+remit run <id>         # start a session on it now
+remit pickup on        # or let watchd start sessions on specified tasks itself
 ```
 
 Review with `td-review <id>` (or `d` in td monitor) and approve with
-`td approve <id>`; watchd lands the bookmark. `ai-ws status` shows every
-workspace, its tasks, session, PR and CI. `ai-ws --help` covers the rest.
+`td approve <id>`; watchd lands the bookmark. `remit status` shows every
+workspace, its tasks, session, PR and CI. `remit help` covers the rest.
 
 ## Development
 

@@ -57,7 +57,7 @@ func (r *Repo) exists(name string) bool {
 
 // Notify tells the user; sound is "done" for news, "request" when they need to act.
 func (r *Repo) Notify(name, body, sound string) {
-	title := "ai-ws: " + name
+	title := "remit: " + name
 	logx.Printf("notify %s: %s", title, body)
 	fmt.Fprintf(os.Stderr, "%s: %s\n", title, body)
 	r.Herdr.Notify(title, body, sound)
@@ -319,7 +319,7 @@ func Deliver(store state.Store, h herdr.Herdr) error {
 		}
 		if err := h.Prompt(agent.PaneID, m.Text); err != nil {
 			// Kept for the next pass; the agent may have just turned busy.
-			fmt.Fprintf(os.Stderr, "ai-ws: prompting %s: %v\n", m.Name, err)
+			fmt.Fprintf(os.Stderr, "remit: prompting %s: %v\n", m.Name, err)
 			continue
 		}
 		logx.Printf("told %s-%s: %s", repo.Name, m.Name, m.Text)

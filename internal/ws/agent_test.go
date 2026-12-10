@@ -38,13 +38,13 @@ func TestSessionCommand(t *testing.T) {
 		{agents, "claude", task("task"), "claude --permission-mode default --session-id sid"},
 		{agents, "claude", task("epic"), "claude --permission-mode plan --session-id sid"},
 		{agents, "/bin/claude --verbose", task("task", "agent:plan"), "/bin/claude --verbose --permission-mode plan --session-id sid"},
-		{agents, "opencode", task("epic"), "ai-ws session-exec --record td-1 plan -- opencode"},
-		{agents, "opencode", task("task"), "ai-ws session-exec --record td-1 build -- opencode"},
+		{agents, "opencode", task("epic"), "remit internal session-exec --record td-1 plan -- opencode"},
+		{agents, "opencode", task("task"), "remit internal session-exec --record td-1 build -- opencode"},
 		{agents, "claude", task("task", "agent:odd"), `claude --agent 'it'\''s odd' --session-id sid`},
 		// Without settings for the default agent the harness starts as it is.
 		{config.Config{}, "claude", task("task"), "claude --session-id sid"},
 		// opencode always goes through session-exec, which records the session.
-		{config.Config{}, "opencode", task("task"), "ai-ws session-exec --record td-1 '' -- opencode"},
+		{config.Config{}, "opencode", task("task"), "remit internal session-exec --record td-1 '' -- opencode"},
 		{agents, "kiro", task("epic"), "kiro"},
 	} {
 		got, sess, err := ws.SessionCommand(c.cfg, c.harness, c.t)

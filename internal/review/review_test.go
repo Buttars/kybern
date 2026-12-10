@@ -166,7 +166,7 @@ func captureStderr(t *testing.T, f func()) string {
 }
 
 // planWorkspace adds workspace name on master with bookmark name on its empty
-// working copy, as ai-ws task leaves it.
+// working copy, as remit run leaves it.
 func planWorkspace(e *testrepo.Env, name string) {
 	e.JJ("workspace", "add", "--name", name, "-r", "master", e.WS(name))
 	e.Sh(e.WS(name), "jj", "bookmark", "create", name, "-r", "@")

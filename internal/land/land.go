@@ -57,7 +57,7 @@ func (l *Lander) tell(name, text string) {
 }
 
 // userLands ends a refusal sent to a session: landing is the user's to retry.
-const userLands = "Don't land it yourself: the user lands it with `ai-ws land`."
+const userLands = "Don't land it yourself: the user lands it with `remit land`."
 
 // unapproved lists the tasks on bookmark NAME in this repo that are not
 // closed. Tasks kept in another repo's td database (repo: labels) aren't
@@ -98,7 +98,7 @@ func (l *Lander) Land(name string) error {
 	}
 
 	if err := r.JJ.Fetch(); err != nil {
-		fmt.Printf("ai-ws: fetch failed, using local bookmarks: %v\n", err)
+		fmt.Fprintf(os.Stderr, "remit: fetch failed, using local bookmarks: %v\n", err)
 	}
 	b := jj.Bookmark(name)
 	exists, _ := r.JJ.Has(b)
@@ -106,7 +106,7 @@ func (l *Lander) Land(name string) error {
 		if r.Store.Landed(r.Root, name) {
 			return nil
 		}
-		l.ask(name, "not landed: no bookmark "+name+" in "+r.Name+"; create it on the work to land, then run 'ai-ws land "+name+"'")
+		l.ask(name, "not landed: no bookmark "+name+" in "+r.Name+"; create it on the work to land, then run 'remit land "+name+"'")
 		return ErrNotLanded
 	}
 
@@ -115,16 +115,16 @@ func (l *Lander) Land(name string) error {
 		clean, err = r.Clean(name)
 	}
 	if err != nil {
-		l.ask(name, "not landed: "+err.Error()+"; check its files, run 'jj workspace update-stale' there, then 'ai-ws land "+name+"'")
+		l.ask(name, "not landed: "+err.Error()+"; check its files, run 'jj workspace update-stale' there, then 'remit land "+name+"'")
 		return ErrNotLanded
 	}
 	if !clean {
-		l.ask(name, "not landed: its workspace has uncommitted changes; its agent is fixing it; once it hands off, run 'ai-ws land "+name+"'")
+		l.ask(name, "not landed: its workspace has uncommitted changes; its agent is fixing it; once it hands off, run 'remit land "+name+"'")
 		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has uncommitted changes. Commit them (`jj describe`, then `jj new`) or discard them, then hand off (`td handoff`). %s", name, userLands))
 		return ErrNotLanded
 	}
 	if err := r.Advance(name); errors.Is(err, ws.ErrOffLine) {
-		l.ask(name, "not landed: its workspace has commits that are not on "+name+"; its agent is fixing it; once it hands off, run 'ai-ws land "+name+"'")
+		l.ask(name, "not landed: its workspace has commits that are not on "+name+"; its agent is fixing it; once it hands off, run 'remit land "+name+"'")
 		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has commits that don't descend from %s, so landing would leave them out. Rebase them onto %s (`jj rebase -s <first commit> -d %s`), then hand off (`td handoff`). %s", name, name, name, name, userLands))
 		return ErrNotLanded
 	} else if err != nil {
@@ -153,7 +153,7 @@ func (l *Lander) Land(name string) error {
 
 	trunk, remote, err := r.JJ.Trunk()
 	if err != nil {
-		l.ask(name, "not landed: "+err.Error()+"; fix it, then run 'ai-ws land "+name+"'")
+		l.ask(name, "not landed: "+err.Error()+"; fix it, then run 'remit land "+name+"'")
 		return ErrNotLanded
 	}
 	push := r.JJ.Config("ai-ws.land") == "push"
@@ -175,7 +175,7 @@ func (l *Lander) Land(name string) error {
 	}
 	rebaseOp, err := in.Mutate("rebase", append(append([]string{"rebase"}, src...), "-d", "trunk()", "--skip-emptied")...)
 	if err != nil {
-		l.ask(name, "not landed: rebase failed: "+err.Error()+"; run 'ai-ws land "+name+"' to retry")
+		l.ask(name, "not landed: rebase failed: "+err.Error()+"; run 'remit land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	if conflicted, err := r.JJ.Has("trunk().." + b + " & conflicts()"); err != nil || conflicted {
@@ -183,7 +183,7 @@ func (l *Lander) Land(name string) error {
 			l.ask(name, "rebase conflicted and undoing it failed: "+rerr.Error())
 			return ErrNotLanded
 		}
-		l.ask(name, "not landed: conflicts with "+trunk+"; rebase undone; its agent is resolving it; once it hands off, run 'ai-ws land "+name+"'")
+		l.ask(name, "not landed: conflicts with "+trunk+"; rebase undone; its agent is resolving it; once it hands off, run 'remit land "+name+"'")
 		l.tell(name, fmt.Sprintf("Landing %s was refused: rebasing it onto %s conflicts. Rebase it yourself (`jj rebase -b %s -d 'trunk()'`), resolve the conflicts, make sure %s points at the resolved commit, then hand off (`td handoff`). %s", name, trunk, name, name, userLands))
 		return ErrNotLanded
 	}
@@ -202,13 +202,13 @@ func (l *Lander) pushToTrunk(name, trunk, remote string, in jj.JJ, rebaseOp stri
 	setOp, err := r.JJ.Mutate("point bookmark", "bookmark", "set", trunk, "-r", jj.Bookmark(name))
 	if err != nil {
 		_ = in.OpRevert(rebaseOp)
-		l.ask(name, "not landed: moving "+trunk+" failed; rebase undone; run 'ai-ws land "+name+"' to retry")
+		l.ask(name, "not landed: moving "+trunk+" failed; rebase undone; run 'remit land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	if err := r.JJ.Push(remote, trunk); err != nil {
 		_ = r.JJ.OpRevert(setOp)
 		_ = in.OpRevert(rebaseOp)
-		l.ask(name, "not landed: pushing "+trunk+" failed; rebase undone; run 'ai-ws land "+name+"' to retry")
+		l.ask(name, "not landed: pushing "+trunk+" failed; rebase undone; run 'remit land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	if err := r.Store.MarkLanded(r.Root, name); err != nil {
@@ -240,7 +240,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 	r := l.Repo
 	_ = r.JJ.BookmarkTrack(name, remote)
 	if err := r.JJ.Push(remote, name); err != nil {
-		l.ask(name, "not landed: pushing "+name+" failed; run 'ai-ws land "+name+"' to retry")
+		l.ask(name, "not landed: pushing "+name+" failed; run 'remit land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	head, err := r.JJ.Revs(jj.Bookmark(name))
@@ -252,7 +252,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 		pr, err = l.GH.Create(name, trunk)
 	}
 	if err != nil {
-		l.ask(name, "pushed, but opening the PR failed: "+err.Error()+"; run 'ai-ws land "+name+"' to retry")
+		l.ask(name, "pushed, but opening the PR failed: "+err.Error()+"; run 'remit land "+name+"' to retry")
 		return ErrNotLanded
 	}
 	rec, err := r.Store.LoadPR(r.Root, name)
@@ -282,7 +282,7 @@ func (l *Lander) openPR(name, trunk, remote string) error {
 func (l *Lander) Merged(name string) error {
 	r := l.Repo
 	if err := r.JJ.Fetch(); err != nil {
-		fmt.Printf("ai-ws: fetch failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "remit: fetch failed: %v\n", err)
 	}
 	b := jj.Bookmark(name)
 	children, err := r.Store.WaitingOn(r.Root, name)
