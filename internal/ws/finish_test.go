@@ -22,3 +22,17 @@ func TestFinishRemovesAtOnceWithoutPrompting(t *testing.T) {
 		t.Fatalf("prompts = %v, want none", prompts)
 	}
 }
+
+func TestDropPlanDeletesTheBranchFromTheRemote(t *testing.T) {
+	e := testrepo.New(t)
+	e.JJ("workspace", "add", "--name", "p1", "-r", "master", e.WS("p1"))
+	e.JJ("bookmark", "create", "p1", "-r", "master")
+	e.JJ("bookmark", "track", "p1", "--remote", "origin")
+	e.JJ("git", "push", "--remote", "origin", "-b", "p1")
+	if err := e.Repo().DropPlan("p1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.RemoteHead("p1"); got != "" {
+		t.Fatalf("plan branch still on the remote at %s", got)
+	}
+}

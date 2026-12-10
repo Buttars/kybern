@@ -280,6 +280,17 @@ func (j JJ) BookmarkDelete(name string) error {
 	return j.show("bookmark", "delete", "exact:"+name)
 }
 
+// BookmarkRemotes returns the git remotes that have bookmark name, tracked or
+// not.
+func (j JJ) BookmarkRemotes(name string) ([]string, error) {
+	out, err := j.out("bookmark", "list", "--ignore-working-copy", "--all-remotes", "exact:"+name,
+		"-T", `if(remote && remote != "git", remote ++ "\n")`)
+	if err != nil {
+		return nil, err
+	}
+	return lines(out), nil
+}
+
 func (j JJ) BookmarkTrack(name, remote string) error {
 	_, err := j.out("bookmark", "track", "exact:"+name, "--remote", "exact:"+remote)
 	return err

@@ -400,3 +400,73 @@ func TestStackedPushesToTrunkAfterParentMerged(t *testing.T) {
 		t.Fatalf("a1 on the remote moved from %s to %s", a1, got)
 	}
 }
+
+// pushedThenTrunkMoves has w1's branch on the remote, as an agent or an
+// earlier PR leaves it, then moves trunk, so landing rewrites w1's commit.
+func pushedThenTrunkMoves(t *testing.T) *testrepo.Env {
+	t.Helper()
+	e := testrepo.New(t)
+	e.JJ("config", "set", "--repo", "ai-ws.land", "push")
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	e.JJ("bookmark", "track", "w1", "--remote", "origin")
+	e.JJ("git", "push", "--remote", "origin", "-b", "w1")
+	e.JJ("new", "master", "-m", "trunk moves")
+	e.Write("", "t.txt", "t\n")
+	e.JJ("bookmark", "set", "master", "-r", "@")
+	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	e.JJ("new")
+	return e
+}
+
+func TestPushDeletesTheLandedBranchFromTheRemote(t *testing.T) {
+	e := pushedThenTrunkMoves(t)
+	if err := lander(e).Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.RemoteHead("w1"); got != "" {
+		t.Fatalf("w1 still on the remote at %s", got)
+	}
+	e.JJ("git", "fetch")
+	if got := e.Log("divergent()"); len(got) != 0 {
+		t.Fatalf("divergent after fetch: %v", got)
+	}
+}
+
+func TestFailedRemoteDeleteIsReported(t *testing.T) {
+	e := pushedThenTrunkMoves(t)
+	e.Fail["git push --remote origin -b exact:w1"] = true
+	if err := lander(e).Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if e.RemoteHead("master") == "" || e.RemoteHead("w1") == "" {
+		t.Fatal("test setup: want master pushed and w1 left on the remote")
+	}
+	if got := e.Called("herdr", "deleting it from origin failed"); len(got) != 1 {
+		t.Fatalf("notifications = %v, want one about the failed remote delete", e.Called("herdr", "notification"))
+	}
+}
+
+func TestMergedDeletesTheBranchFromTheRemote(t *testing.T) {
+	e := testrepo.New(t)
+	e.Workspace("w1", "master", "w1.txt", "one\n")
+	l := lander(e)
+	if err := l.Land("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if e.RemoteHead("w1") == "" {
+		t.Fatal("test setup: PR branch not pushed")
+	}
+	e.JJ("new", "master", "-m", "w1 squashed")
+	e.Write("", "w1.txt", "one\n")
+	e.JJ("bookmark", "set", "master", "-r", "@")
+	e.JJ("git", "push", "--remote", "origin", "-b", "master")
+	e.JJ("new")
+	e.PRs[1].State = "MERGED"
+
+	if err := l.Merged("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.RemoteHead("w1"); got != "" {
+		t.Fatalf("merged branch still on the remote at %s", got)
+	}
+}
