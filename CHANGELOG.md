@@ -53,3 +53,8 @@ will follow semver once the first one ships.
 - watchd writes its own errors to the debug log.
 - A state record that does not parse is skipped instead of stalling watchd
   for every repo, and `ai-ws doctor` reports its path.
+- watchd stopped part way through a step finishes it when it restarts. A
+  launch no longer leaves an orphan workspace or a `-2` sibling, a validation
+  is never stuck labelled `validating`, a merge always records the landing and
+  removes the branch, and a needs-info label always comes with its comment.
+  A notice or message may repeat after a restart, but none is lost.

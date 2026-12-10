@@ -224,6 +224,18 @@ func NeedsInfoActions(tasks []td.Task, known []string) []Action {
 	return out
 }
 
+// newest is the text of the most recent comment, "" when there is none.
+func newest(comments []td.Comment) string {
+	var text string
+	var at time.Time
+	for _, c := range comments {
+		if ts, err := time.Parse(time.RFC3339Nano, c.CreatedAt); err == nil && !ts.Before(at) {
+			text, at = c.Text, ts
+		}
+	}
+	return text
+}
+
 // Apply carries out actions, stopping at the first failure.
 func Apply(t td.TD, actions []Action) error {
 	for _, a := range actions {
@@ -233,13 +245,19 @@ func Apply(t td.TD, actions []Action) error {
 			}
 			continue
 		}
-		// Label before commenting: a failed label after a posted comment would
-		// repost the comment on the next poll.
-		if err := t.AddLabel(a.ID, NeedsInfo); err != nil {
+		// Comment before labelling, so the label never stands without the
+		// comment saying what is missing. A comment posted by a run that
+		// stopped before its label is the newest one, and is not posted again.
+		comments, err := t.Comments(a.ID)
+		if err != nil {
 			return err
 		}
-		if err := t.Comment(a.ID, a.Comment); err != nil {
-			_ = t.RemoveLabel(a.ID, NeedsInfo)
+		if newest(comments) != a.Comment {
+			if err := t.Comment(a.ID, a.Comment); err != nil {
+				return err
+			}
+		}
+		if err := t.AddLabel(a.ID, NeedsInfo); err != nil {
 			return err
 		}
 	}

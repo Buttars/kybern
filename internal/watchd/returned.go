@@ -126,10 +126,17 @@ func (d *Daemon) ReturnRejected(root string) error {
 	}
 	var failed []error
 	for _, t := range open {
-		if t.Status != "open" || t.Label("bookmark") == "" {
+		if t.Label("bookmark") == "" {
 			continue
 		}
-		if err := d.returnTask(repo, tasks, t); err != nil {
+		var err error
+		switch t.Status {
+		case "open":
+			err = d.returnTask(repo, tasks, t)
+		case "blocked":
+			err = d.markBlocked(repo, tasks, t)
+		}
+		if err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w", t.ID, err))
 		}
 	}
@@ -196,9 +203,30 @@ func (d *Daemon) returnTask(repo *ws.Repo, tasks td.TD, t td.Task) error {
 	if err := d.Store.SaveReturnNote(repo.Root, t.ID, note); err != nil {
 		return err
 	}
+	// Told first: once blocked, the task is not returned again.
+	repo.Notify(bookmark, t.ID+" rejected, and its agent is gone; restart it with 'remit run "+t.ID+"'", "request")
 	if err := tasks.Block(t.ID, "rejected; "+reason); err != nil {
 		return fmt.Errorf("blocking: %w", err)
 	}
-	repo.Notify(bookmark, t.ID+" rejected, and its agent is gone; restart it with 'remit run "+t.ID+"'", "request")
 	return mark()
+}
+
+// markBlocked records the return of a task that returnTask blocked but was
+// stopped before recording it: a blocked task with a kept review note.
+func (d *Daemon) markBlocked(repo *ws.Repo, tasks td.TD, t td.Task) error {
+	if note, err := d.Store.ReturnNote(repo.Root, t.ID); err != nil || note == "" {
+		return err
+	}
+	full, err := tasks.Show(t.ID)
+	if err != nil {
+		return err
+	}
+	key := reviewKey(full)
+	if key == "" {
+		return nil
+	}
+	if rec, err := d.Store.LoadReturned(repo.Root, t.ID); err != nil || rec != nil && rec.Rejected == key {
+		return err
+	}
+	return d.Store.MarkReturned(repo.Root, t.ID, key)
 }
