@@ -4,19 +4,6 @@ Remit is built for one user for now (ARCHITECTURE.md Purpose), so changes are
 proposed to and decided by the maintainer. Agents and people follow the same
 process; the rules for doing the work are in [AGENTS.md](AGENTS.md).
 
-## Feature freeze
-
-Feature work is frozen while Remit is being defined. Allowed meanwhile:
-
-- bug fixes;
-- docs;
-- the cuts, merges and redesigns recorded in [FEATURES.md](FEATURES.md).
-
-Open feature tasks are on hold and no new ones are written. The freeze ends
-when the roadmap in [ARCHITECTURE.md](ARCHITECTURE.md) has been rebuilt from
-FEATURES.md and the designs in `docs/design/`, and every roadmap task traces to
-a feature, design or standard. That step removes this section.
-
 ## Proposing a change
 
 1. **Open a GitHub issue.** Features and bugs are tracked as issues on this
