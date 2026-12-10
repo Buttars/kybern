@@ -158,7 +158,7 @@ func session(repo *ws.Repo, name string) (tab string, alive, idle bool, err erro
 	return tab, agent != nil, agent == nil || agent.Idle(), nil
 }
 
-// GapReport prefixes the comment `ai-ws validate gap` posts on an epic.
+// GapReport prefixes the comment `remit task verdict gap` posts on an epic.
 const GapReport = "Gap report: "
 
 // ValidateEpics validates every epic of root against its outcomes once all

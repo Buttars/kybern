@@ -11,10 +11,10 @@
   fzf,
 }:
 
-# ai-ws (jj workspaces per agent, landing, PR follow-up) and td-review (td
+# remit (jj workspaces per agent, landing, PR follow-up) and td-review (td
 # tasks to bookmarks). Stdlib-only Go, so there is no vendorHash to maintain.
 buildGoModule {
-  pname = "ai-ws";
+  pname = "remit";
   version = "0.1.0";
   src = ./.;
   vendorHash = null;
@@ -42,10 +42,13 @@ buildGoModule {
         )
       }
     done
+    # ai-ws runs the old grammar for one release (ADR-0006). remit reads its
+    # name from argv[0], which the wrapper passes on.
+    ln -s remit $out/bin/ai-ws
   '';
 
   meta = {
     description = "jj workspaces for parallel coding agents, and td task review";
-    mainProgram = "ai-ws";
+    mainProgram = "remit";
   };
 }

@@ -30,7 +30,7 @@
           goCheck =
             name: command:
             package.overrideAttrs {
-              pname = "ai-ws-${name}";
+              pname = "remit-${name}";
               buildPhase = "runHook preBuild; runHook postBuild";
               doCheck = true;
               checkPhase = ''

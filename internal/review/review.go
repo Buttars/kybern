@@ -271,7 +271,7 @@ func (rv Reviewer) Closed(cwd, id string) (stopped bool, err error) {
 }
 
 // StartWatchd is how to start watchd, as its user service or by hand.
-const StartWatchd = "systemctl --user start ai-ws-watchd (or run ai-ws watchd)"
+const StartWatchd = "systemctl --user start ai-ws-watchd (or run remit watchd)"
 
 // fzf returns the lines the user picked; none when they cancelled.
 func fzf(lines []string, args ...string) ([]string, error) {

@@ -113,7 +113,7 @@ func BookmarkRepo(r run.Runner, store state.Store, repo *ws.Repo, t td.Task) (*w
 // ReturnRejected hands each rejected task of root back to its agent once per
 // rejection, as a queued message. A tab the user closed is never reopened: a
 // task whose agent is gone is blocked instead, and its review note kept for
-// `ai-ws task`, which restarts it.
+// `remit run`, which restarts it.
 func (d *Daemon) ReturnRejected(root string) error {
 	repo, err := ws.Open(d.R, d.Store, root)
 	if err != nil {
@@ -160,7 +160,7 @@ func (d *Daemon) returnTask(repo *ws.Repo, tasks td.TD, t td.Task) error {
 		return err
 	}
 	if target == nil {
-		repo.Notify(bookmark, t.ID+" rejected, but repo "+t.Label("repo")+" is not one ai-ws knows; return it by hand", "request")
+		repo.Notify(bookmark, t.ID+" rejected, but repo "+t.Label("repo")+" is not one Remit knows; return it by hand", "request")
 		return mark()
 	}
 	comments, err := tasks.Comments(t.ID)
@@ -199,6 +199,6 @@ func (d *Daemon) returnTask(repo *ws.Repo, tasks td.TD, t td.Task) error {
 	if err := tasks.Block(t.ID, "rejected; "+reason); err != nil {
 		return fmt.Errorf("blocking: %w", err)
 	}
-	repo.Notify(bookmark, t.ID+" rejected, and its agent is gone; restart it with 'ai-ws task "+t.ID+"'", "request")
+	repo.Notify(bookmark, t.ID+" rejected, and its agent is gone; restart it with 'remit run "+t.ID+"'", "request")
 	return mark()
 }

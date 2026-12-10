@@ -101,7 +101,7 @@ func agentSession(cfg config.Config, harness, name, task string) string {
 		cmd += " " + quote(a)
 	}
 	if s.Agent != "" || task != "" && HarnessName(harness) == "opencode" {
-		exec := "ai-ws session-exec "
+		exec := "remit internal session-exec "
 		if task != "" {
 			exec += "--record " + quote(task) + " "
 		}

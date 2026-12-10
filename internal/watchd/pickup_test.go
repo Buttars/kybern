@@ -295,7 +295,7 @@ func TestPickupIgnoresParentBookmarkOnTrunk(t *testing.T) {
 	if got := e.Called("td", "--add-label bookmark:child"); len(got) != 1 {
 		t.Fatalf("child not launched: %v", launched(e))
 	}
-	if got := e.Called("herdr", "notification show ai-ws: child --body started on td-2 --sound"); len(got) != 1 {
+	if got := e.Called("herdr", "notification show remit: child --body started on td-2 --sound"); len(got) != 1 {
 		t.Fatalf("notifications = %v, want child started without stacking", e.Called("herdr", "notification"))
 	}
 }

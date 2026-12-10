@@ -80,7 +80,7 @@ func TestValidateStartsOnceOnReview(t *testing.T) {
 		t.Fatalf("validate workspace lacks the build's last commit: %v", err)
 	}
 	msgs, _ := e.Store.Pending()
-	if len(msgs) != 1 || msgs[0].Name != "fix-validate" || !strings.Contains(msgs[0].Text, "ai-ws validate pass td-1") {
+	if len(msgs) != 1 || msgs[0].Name != "fix-validate" || !strings.Contains(msgs[0].Text, "remit task verdict pass") {
 		t.Fatalf("queued = %v", msgs)
 	}
 }

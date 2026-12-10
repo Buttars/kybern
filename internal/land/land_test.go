@@ -142,12 +142,12 @@ func TestUncommittedChangesKeepWorkspace(t *testing.T) {
 // hand off rather than land, and the user is told the command that lands it.
 func sessionFixes(t *testing.T, e *testrepo.Env, told, name string) {
 	t.Helper()
-	if !strings.Contains(told, "td handoff") || strings.Contains(told, "run `ai-ws land") {
+	if !strings.Contains(told, "td handoff") || strings.Contains(told, "run `remit land") {
 		t.Fatalf("session told %q, want it to hand off, not land", told)
 	}
 	asked := e.Called("herdr", "notification")
-	if len(asked) == 0 || !strings.Contains(asked[len(asked)-1], "ai-ws land "+name) {
-		t.Fatalf("notifications = %v, want the last to name 'ai-ws land %s'", asked, name)
+	if len(asked) == 0 || !strings.Contains(asked[len(asked)-1], "remit land "+name) {
+		t.Fatalf("notifications = %v, want the last to name 'remit land %s'", asked, name)
 	}
 }
 
