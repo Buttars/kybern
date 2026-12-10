@@ -104,6 +104,8 @@ label Remit doesn't know, dependencies on separate branches. Config: config.json
 does not parse, $HERDR_AGENT or a configured harness Remit doesn't know (claude,
 opencode), an agent without settings for $HERDR_AGENT's harness, an invalid
 ai-ws.max-agents. State: a record that does not parse, which Remit skips.
+Workspaces: a dev shell Remit didn't allow because its .envrc or devenv files
+differ from trunk().
 
 It changes nothing, and exits 1 when it finds anything. --json prints a JSON
 array of {kind, subject, message, fix}.`},

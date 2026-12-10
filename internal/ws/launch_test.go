@@ -560,6 +560,43 @@ func TestLaunchAllowsEnvBeforeAgent(t *testing.T) {
 	}
 }
 
+func TestLaunchHoldsDevShellThatDiffersFromTrunk(t *testing.T) {
+	for _, file := range []string{".envrc", "devenv.nix", "devenv.yaml", "devenv.lock"} {
+		t.Run(file, func(t *testing.T) {
+			e := testrepo.New(t)
+			onTrunk(e, ".envrc", "devenv.nix")
+			e.Workspace("base", "master", file, "changed\n")
+			e.Tasks = []td.Task{spec("td-1", "Thing")}
+
+			launch(t, e, ws.Launch{Task: "td-1", On: "base", Harness: "claude", NoWait: true})
+
+			if got := append(e.Called("direnv", "allow"), e.Called("devenv", "allow")...); len(got) != 0 {
+				t.Fatalf("allowed %v", got)
+			}
+			msgs, _ := e.Store.Pending()
+			if len(msgs) != 1 || !strings.HasSuffix(msgs[0].Text, " "+ws.EnvNote([]string{file})) {
+				t.Fatalf("opening prompt = %+v", msgs)
+			}
+		})
+	}
+}
+
+func TestLaunchAllowsDevShellMatchingTrunk(t *testing.T) {
+	e := testrepo.New(t)
+	onTrunk(e, ".envrc", "devenv.nix")
+	e.Workspace("base", "master", "other.txt", "x\n")
+	e.Tasks = []td.Task{spec("td-1", "Thing")}
+
+	launch(t, e, ws.Launch{Task: "td-1", On: "base", Harness: "claude", NoWait: true})
+
+	if len(e.Called("direnv", "allow")) != 1 || len(e.Called("devenv", "allow")) != 1 {
+		t.Fatalf("direnv %v, devenv %v", e.Called("direnv", "allow"), e.Called("devenv", "allow"))
+	}
+	if msgs, _ := e.Store.Pending(); len(msgs) != 1 || strings.Contains(msgs[0].Text, "dev shell") {
+		t.Fatalf("opening prompt = %+v", msgs)
+	}
+}
+
 func TestLaunchSkipsMissingEnvTools(t *testing.T) {
 	e := testrepo.New(t)
 	onTrunk(e, ".envrc", "devenv.nix")

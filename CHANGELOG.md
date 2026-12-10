@@ -26,6 +26,9 @@ will follow semver once the first one ships.
 - `ai-ws land` refuses a bookmark while any of its tasks is not approved. A
   refusal the agent must fix asks it to fix and hand off, and tells the user
   to run `ai-ws land`; agents no longer land their own work.
+- A new workspace's dev shell is allowed only when its `.envrc` and devenv
+  files match trunk. Otherwise the session is told it isn't loaded and why, and
+  `remit doctor` names the allow command for you to run once you've read them.
 
 ### Deprecated
 
