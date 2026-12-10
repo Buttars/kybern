@@ -5,6 +5,12 @@ will follow semver once the first one ships.
 
 ## Unreleased
 
+### Added
+
+- watchd tells the agent when its PR conflicts with trunk, once per PR head,
+  with the steps to rebase, resolve and push. It never rebases or pushes
+  itself.
+
 ### Changed
 
 - The CLI is `remit`. Its commands are `run`, `land`, `done`, `prune`,

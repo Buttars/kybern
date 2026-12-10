@@ -205,6 +205,20 @@ func (d *Daemon) PollPR(rec state.PR) error {
 		}
 		rec.FailingHead = pr.HeadRefOid
 	}
+	// UNKNOWN means GitHub is still computing mergeability; the next poll decides.
+	switch pr.Mergeable {
+	case "CONFLICTING":
+		if pr.HeadRefOid != rec.ConflictHead {
+			msg := fmt.Sprintf("PR %s conflicts with trunk. Resolve it in this workspace: `jj git fetch`, then `jj rebase -b %s -d 'trunk()'`, then resolve each commit in `jj log -r 'conflicts()'` keeping both trunk's changes and yours. Run the tests for the code you touched, and push with `jj git push -b %s`. Never move the bookmark or merge the PR.",
+				pr.URL, rec.Name, rec.Name)
+			if err := repo.Tell(rec.Name, msg); err != nil {
+				return err
+			}
+			rec.ConflictHead = pr.HeadRefOid
+		}
+	case "MERGEABLE":
+		rec.ConflictHead = ""
+	}
 	return d.Store.SavePR(rec)
 }
 

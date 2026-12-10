@@ -217,6 +217,8 @@ type PR struct {
 	SeenAt string `json:"seen_at"`
 	// FailingHead is the head whose failing checks were already relayed.
 	FailingHead string `json:"failing_head"`
+	// ConflictHead is the head whose merge conflict was already relayed.
+	ConflictHead string `json:"conflict_head"`
 }
 
 func (s Store) prPath(repo, name string) string {
