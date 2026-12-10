@@ -22,6 +22,33 @@
         default = pkgs.callPackage ./package.nix { td = null; };
       });
 
+      # The same checks CI runs before a change merges (docs/design/testing.md).
+      checks = forAllSystems (
+        pkgs:
+        let
+          package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          goCheck =
+            name: command:
+            package.overrideAttrs {
+              pname = "ai-ws-${name}";
+              buildPhase = "runHook preBuild; runHook postBuild";
+              doCheck = true;
+              checkPhase = ''
+                runHook preCheck
+                ${command}
+                runHook postCheck
+              '';
+              installPhase = "touch $out";
+              postInstall = "";
+            };
+        in
+        {
+          build = package;
+          vet = goCheck "vet" "go vet ./...";
+          race = goCheck "race" "go test -race ./...";
+        }
+      );
+
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = [
