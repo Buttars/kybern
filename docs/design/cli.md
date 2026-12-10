@@ -138,6 +138,11 @@ acting in it and keeps its workspaces.
 : Read or change one setting. See [config.md](config.md#files) for where
 changes are written.
 
+`remit config migrate`
+: Write the settings of the old model (`ai-ws.*` jj keys, `config.json`,
+environment variables) into `local.toml`, and print what can be deleted
+([versioning.md](versioning.md#config)).
+
 ### Adapters (`remit adapter`)
 
 `list`, `use SEAM NAME`, `new`, `check NAME`, as ARCHITECTURE.md describes.
@@ -214,7 +219,8 @@ names stay short because td monitor shows them:
 
 ## Help
 
-`remit help`, `remit --help` and `remit help COMMAND` print help. The main
+`remit help`, `remit --help` and `remit help COMMAND` print help.
+`remit --version` prints the version ([versioning.md](versioning.md)). The main
 help lists the commands by journey stage and points to `remit help config`
 and `remit help labels`. The `internal` group isn't listed.
 

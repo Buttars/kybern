@@ -91,21 +91,22 @@ adapter.github.login = "someone-else"
 
 ### Keys
 
-| Key                       | Layers       | Default                | Meaning                                                                                                     |
-| ------------------------- | ------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `adapters.SEAM`           | global, repo | see above              | the adapter that serves a seam. Nothing is selected implicitly once the runner exists (ARCHITECTURE.md)     |
-| `adapter.NAME.*`          | global, repo | per adapter            | that adapter's own settings. The adapter declares and validates them                                        |
-| `adapter.HARNESS.agents`  | global       | none                   | how the harness starts a session in each agent. An agent is configured when the active harness has an entry |
-| `adapter.herdr.workspace` | global, repo | the caller's workspace | the herdr workspace new tabs open in, created when missing                                                  |
-| `adapter.github.login`    | global, repo | resolved               | the GitHub account a repo is handled as. Resolved from a noreply `user.email`, then the push key's account  |
-| `watchd.check-interval`   | global       | `30s`                  | how often watchd checks tasks and sessions                                                                  |
-| `watchd.poll-interval`    | global       | `120s`                 | how often watchd polls the forge and prunes                                                                 |
-| `land`                    | global, repo | `pr`                   | `pr` opens a PR; `push` pushes to trunk                                                                     |
-| `pickup`                  | global, repo | `false`                | watchd starts sessions on specified tasks. It applies only in registered repos                              |
-| `max-sessions`            | global, repo | `2`                    | most sessions watchd keeps working on a repo's tasks, validate sessions included                            |
-| `remove-after-landing`    | global, repo | `true`                 | remove a bookmark's workspace and tab once it lands                                                         |
-| `auto-prune`              | global, repo | `true`                 | watchd runs `remit prune` on its own                                                                        |
-| `repos.NAME.path`         | repo         | required               | the repo's absolute path. NAME is its short name: the `repo:` label and the state key                       |
+| Key                              | Layers       | Default                | Meaning                                                                                                       |
+| -------------------------------- | ------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `adapters.SEAM`                  | global, repo | see above              | the adapter that serves a seam. Nothing is selected implicitly once the runner exists (ARCHITECTURE.md)       |
+| `adapter.NAME.*`                 | global, repo | per adapter            | that adapter's own settings. The adapter declares and validates them                                          |
+| `adapter.HARNESS.agents`         | global       | none                   | how the harness starts a session in each agent. An agent is configured when the active harness has an entry   |
+| `adapter.herdr.workspace`        | global, repo | the caller's workspace | the herdr workspace new tabs open in, created when missing                                                    |
+| `adapter.github.login`           | global, repo | resolved               | the GitHub account a repo is handled as. Resolved from a noreply `user.email`, then the push key's account    |
+| `adapter.github.trusted-authors` | global, repo | `[]`                   | accounts without write access whose PR comments are still relayed, such as review bots ([trust.md](trust.md)) |
+| `watchd.check-interval`          | global       | `30s`                  | how often watchd checks tasks and sessions                                                                    |
+| `watchd.poll-interval`           | global       | `120s`                 | how often watchd polls the forge and prunes                                                                   |
+| `land`                           | global, repo | `pr`                   | `pr` opens a PR; `push` pushes to trunk                                                                       |
+| `pickup`                         | global, repo | `false`                | watchd starts sessions on specified tasks. It applies only in registered repos                                |
+| `max-sessions`                   | global, repo | `2`                    | most sessions watchd keeps working on a repo's tasks, validate sessions included                              |
+| `remove-after-landing`           | global, repo | `true`                 | remove a bookmark's workspace and tab once it lands                                                           |
+| `auto-prune`                     | global, repo | `true`                 | watchd runs `remit prune` on its own                                                                          |
+| `repos.NAME.path`                | repo         | required               | the repo's absolute path. NAME is its short name: the `repo:` label and the state key                         |
 
 `max-agents` becomes `max-sessions`, because an agent is plan, build or
 validate (CONTEXT.md) and the limit counts sessions.
@@ -210,5 +211,5 @@ tools.
 | `repo:<dir>` resolved under `~/Projects`         | `repo:NAME` resolved through `repos.NAME.path`  |
 | none                                             | `remove-after-landing`, `auto-prune`            |
 
-How existing settings are carried over belongs to the versioning standard
-(td-22fc2f). Until they are, doctor reports each one.
+`remit config migrate` carries existing settings over
+([versioning.md](versioning.md#config)). Until it has, doctor reports each one.
