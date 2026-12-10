@@ -148,7 +148,8 @@ main structural work left (see Roadmap).
 - **Protocol.** One-shot: Remit runs the adapter with one JSON request on
   stdin and reads one JSON response from stdout. A bash script can be an
   adapter. The first request is a handshake that returns the protocol version
-  and the adapter's capabilities.
+  and the adapter's capabilities. [docs/adapter-protocol.md](docs/adapter-protocol.md)
+  specifies it, and ADR-0007 records why adapters are one-shot.
 - **Registration.** An adapter is registered by installing it in the adapter
   directory (`~/.config/ai-ws/adapters/`). Registration only makes it
   available.
