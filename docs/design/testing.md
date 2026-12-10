@@ -64,14 +64,16 @@ Before a change merges, CI runs:
 
 The flake's `checks` output holds the same, so `nix flake check` runs it
 locally. Before a release, the contract suites run against the real tools
-with `go test -tags contract ./...`.
+with `go test -tags contract ./...`. The td and herdr runs are throwaway: a
+fresh td database, and a herdr server on its own socket with a stub agent.
+The gh run opens and closes a real PR, so it needs
+`REMIT_CONTRACT_GH_REPO=OWNER/REPO`, a sandbox repo gh's active account can
+push to.
 
 ## From today
 
-| Today                                                              | Becomes                                      |
-| ------------------------------------------------------------------ | -------------------------------------------- |
-| `cmd/ai-ws` tests one usage error; `cmd/td-review` has none        | every command tested                         |
-| `internal/herdr`, `internal/td` and `internal/state` have no tests | tested; herdr and td through contract suites |
-| Fakes encode assumed CLI shapes, unchecked                         | contract suites, run against real tools      |
-| watchd handlers tested once, never re-run after a crash            | crash-and-rerun tests per handler            |
-| CI runs `go test ./...` only; no flake `checks`                    | vet, race, `nix build`; flake `checks`       |
+| Today                                                       | Becomes                                |
+| ----------------------------------------------------------- | -------------------------------------- |
+| `cmd/ai-ws` tests one usage error; `cmd/td-review` has none | every command tested                   |
+| watchd handlers tested once, never re-run after a crash     | crash-and-rerun tests per handler      |
+| CI runs `go test ./...` only; no flake `checks`             | vet, race, `nix build`; flake `checks` |
