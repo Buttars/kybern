@@ -141,7 +141,6 @@ func main() {
 func fail(err error) {
 	logx.Printf("error: %v", err)
 	fmt.Fprintln(os.Stderr, "td-review:", err)
-	holdForMonitor()
 	os.Exit(1)
 }
 
