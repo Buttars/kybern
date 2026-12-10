@@ -20,7 +20,6 @@ import (
 	"github.com/Buttars/kybern/internal/doctor"
 	"github.com/Buttars/kybern/internal/land"
 	"github.com/Buttars/kybern/internal/logx"
-	"github.com/Buttars/kybern/internal/monitor"
 	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/state"
 	"github.com/Buttars/kybern/internal/status"
@@ -38,7 +37,6 @@ var commands = map[string]bool{
 func usage() {
 	logx.Printf("error: usage: %q", os.Args[1:])
 	fmt.Fprintln(os.Stderr, "usage: ai-ws task ID [--on BOOKMARK] [--no-focus] [--force] | done NAME | land NAME | validate pass|fail|gap ID TEXT | validate steered EPIC | tell NAME MESSAGE | reply PR MESSAGE | pickup on|off | prune | status | doctor [--json] | whoami | log [-f] | watchd\nrun ai-ws --help for setup and configuration")
-	monitor.Hold("ai-ws")
 	os.Exit(2)
 }
 
@@ -229,7 +227,6 @@ func doctorCmd(args []string) {
 func fail(err error) {
 	logx.Printf("error: %v", err)
 	fmt.Fprintln(os.Stderr, "ai-ws:", err)
-	monitor.Hold("ai-ws")
 	os.Exit(1)
 }
 
