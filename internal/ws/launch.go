@@ -277,7 +277,8 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return name, err
 	}
-	if err := r.allowEnv(dir); err != nil {
+	note, err := r.allowEnv(name)
+	if err != nil {
 		return name, err
 	}
 	if err := r.RecordSession(task.ID, sess); err != nil {
@@ -288,6 +289,9 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return name, err
 	}
 	opening := OpeningPrompt(task.ID, name, plans)
+	if note != "" {
+		opening += " " + note
+	}
 	if l.NoWait {
 		return name, r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: opening})
 	}
@@ -378,8 +382,12 @@ func (r *Repo) Relaunch(task, name, agent, text string, sess state.Session) erro
 		if err := r.JJ.WorkspaceAdd(name, dir, jj.Bookmark(name)); err != nil {
 			return err
 		}
-		if err := r.allowEnv(dir); err != nil {
+		note, err := r.allowEnv(name)
+		if err != nil {
 			return err
+		}
+		if note != "" {
+			text += " " + note
 		}
 	}
 	if err := r.Store.SaveRepo(r.Root); err != nil {

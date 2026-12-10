@@ -136,6 +136,18 @@ func TestChecks(t *testing.T) {
 			s.e.Deps["td-1"] = []string{"td-a", "td-b"}
 		}, false},
 
+		{"dev shell differs from trunk", doctor.KindDevShell, "b", func(t *testing.T, s *setup) {
+			s.e.Workspace("b", "master", ".envrc", "use flake\n")
+		}, true},
+		{"dev shell matches trunk", doctor.KindDevShell, "b", func(t *testing.T, s *setup) {
+			s.e.Write("", ".envrc", "use flake\n")
+			s.e.JJ("describe", "-m", "env")
+			s.e.JJ("bookmark", "set", "master", "-r", "@")
+			s.e.JJ("git", "push", "--remote", "origin", "-b", "master")
+			s.e.JJ("new")
+			s.e.Workspace("b", "master", "b.txt", "b\n")
+		}, false},
+
 		{"config does not parse", doctor.KindConfig, "", func(t *testing.T, s *setup) {
 			s.cfgErr = errors.New("unexpected end of JSON input")
 		}, true},

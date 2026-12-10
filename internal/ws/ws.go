@@ -212,32 +212,97 @@ func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return err
 	}
-	if err := r.allowEnv(dir); err != nil {
+	note, err := r.allowEnv(name)
+	if err != nil {
 		return err
+	}
+	if note != "" {
+		r.Notify(name, note, "request")
 	}
 	return r.Herdr.OpenAgentTab(r.where(herdrWorkspace), dir, r.TabLabel(name), agent, nil, true)
 }
 
-// allowEnv trusts a new workspace's .envrc and devenv.nix so its dev shell
-// loads for the agent. The user approved this for every ai-ws workspace; a
-// machine without direnv or devenv simply skips that step.
-func (r *Repo) allowEnv(dir string) error {
-	steps := []struct {
-		file string
-		cmd  run.Cmd
-	}{
-		{".envrc", run.Cmd{Name: "direnv", Args: []string{"allow", dir}}},
-		{"devenv.nix", run.Cmd{Dir: dir, Name: "devenv", Args: []string{"allow"}}},
-	}
-	for _, s := range steps {
-		if _, err := os.Stat(filepath.Join(dir, s.file)); err != nil {
+// envTool is an environment adapter: the files its allow trusts, the first
+// of which marks it in use, and the command that allows them in dir.
+type envTool struct {
+	files []string
+	allow func(dir string) run.Cmd
+	// fix is allow as the user runs it.
+	fix func(dir string) string
+}
+
+var envTools = []envTool{
+	{[]string{".envrc"},
+		func(dir string) run.Cmd { return run.Cmd{Name: "direnv", Args: []string{"allow", dir}} },
+		func(dir string) string { return "direnv allow " + dir }},
+	{[]string{"devenv.nix", "devenv.yaml", "devenv.lock"},
+		func(dir string) run.Cmd { return run.Cmd{Dir: dir, Name: "devenv", Args: []string{"allow"}} },
+		func(dir string) string { return "cd " + dir + " && devenv allow" }},
+}
+
+// HeldEnv is a workspace's dev shell that Remit didn't allow: Files differ
+// from trunk(), and Allow are the commands the user runs once they decide to.
+type HeldEnv struct {
+	Files []string
+	Allow []string
+}
+
+// DevShellHeld reports whether NAME's dev shell is held back from being
+// allowed, and why. It is nil when every file the environment adapters in use
+// would allow matches trunk().
+func (r *Repo) DevShellHeld(name string) (*HeldEnv, error) {
+	held, _, err := r.envCheck(name)
+	return held, err
+}
+
+func (r *Repo) envCheck(name string) (*HeldEnv, []envTool, error) {
+	dir := r.Dir(name)
+	var held HeldEnv
+	var inUse []envTool
+	for _, t := range envTools {
+		if _, err := os.Stat(filepath.Join(dir, t.files[0])); err != nil {
 			continue
 		}
-		if _, err := r.JJ.R.Run(s.cmd); err != nil && !errors.Is(err, exec.ErrNotFound) {
-			return err
+		inUse = append(inUse, t)
+		differ, err := r.JJ.Changed("trunk()", jj.WorkingCopy(name), t.files)
+		if err != nil {
+			return nil, nil, err
+		}
+		held.Files = append(held.Files, differ...)
+		held.Allow = append(held.Allow, t.fix(dir))
+	}
+	if len(held.Files) == 0 {
+		return nil, inUse, nil
+	}
+	return &held, inUse, nil
+}
+
+// allowEnv allows NAME's dev shell so it loads for the agent, but only when
+// every file it would allow matches trunk() (docs/design/trust.md): an agent
+// wrote any other, and the shell runs it. One differing file holds back the
+// whole shell, as an .envrc that runs `use devenv` would load a held
+// devenv.nix anyway. A machine without direnv or devenv skips that step. It
+// returns the note to give the agent when it holds the shell back.
+func (r *Repo) allowEnv(name string) (string, error) {
+	held, inUse, err := r.envCheck(name)
+	if err != nil {
+		return "", err
+	}
+	if held != nil {
+		return EnvNote(held.Files), nil
+	}
+	for _, t := range inUse {
+		if _, err := r.JJ.R.Run(t.allow(r.Dir(name))); err != nil && !errors.Is(err, exec.ErrNotFound) {
+			return "", err
 		}
 	}
-	return nil
+	return "", nil
+}
+
+// EnvNote tells an agent its dev shell isn't loaded and why.
+func EnvNote(files []string) string {
+	return "The dev shell isn't loaded: " + strings.Join(files, ", ") +
+		" differ from trunk(), and Remit allows only reviewed files. Don't allow it yourself; the user decides (remit doctor)."
 }
 
 // Tell queues text for the agent in NAME's tab and delivers it now if the

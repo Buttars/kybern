@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 
@@ -34,6 +35,7 @@ const (
 	KindMissingDep       = "missing-dep"
 	KindSplitDeps        = "split-deps"
 	KindCorruptRecord    = "corrupt-record"
+	KindDevShell         = "dev-shell"
 )
 
 // Finding is one problem. Fix is a command to run when the fix is mechanical,
@@ -67,8 +69,42 @@ func Check(e Env) ([]Finding, error) {
 		out = append(out, Finding{KindCorruptRecord, p, "does not parse, so ai-ws skips it and whatever it records is not acted on",
 			"repair it, or delete it to drop what it records: rm " + p})
 	}
+	shells, err := devShellFindings(e)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, shells...)
 	tasks, err := taskFindings(e)
 	return append(out, tasks...), err
+}
+
+// devShellFindings reports each Remit workspace whose dev shell files differ
+// from trunk(), which Remit doesn't allow. It can't tell whether the user has
+// since allowed one.
+func devShellFindings(e Env) ([]Finding, error) {
+	names, err := e.Repo.JJ.WorkspaceNames()
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(names)
+	var out []Finding
+	for _, name := range names {
+		if info, err := os.Stat(e.Repo.Dir(name)); name == "default" || err != nil || !info.IsDir() {
+			continue
+		}
+		held, err := e.Repo.DevShellHeld(name)
+		if err != nil {
+			return nil, err
+		}
+		if held == nil {
+			continue
+		}
+		files := strings.Join(held.Files, ", ")
+		out = append(out, Finding{KindDevShell, name,
+			files + " differ from trunk(), so Remit didn't allow its dev shell; the session works without it",
+			"your decision: read " + files + " in " + e.Repo.Dir(name) + ", then allow it: " + strings.Join(held.Allow, "; ")})
+	}
+	return out, nil
 }
 
 func configFindings(e Env) []Finding {

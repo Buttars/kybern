@@ -56,6 +56,21 @@ func (j JJ) Revs(revset string) ([]string, error) {
 	return lines(out), nil
 }
 
+// Changed lists which of files, paths from the repo root, differ between
+// revisions from and to. A file present in only one of them differs. Run it
+// from the workspace root: jj prints paths relative to the current directory.
+func (j JJ) Changed(from, to string, files []string) ([]string, error) {
+	args := []string{"diff", "--name-only", "--from", from, "--to", to, "--"}
+	for _, f := range files {
+		args = append(args, "root-file:"+Quote(f))
+	}
+	out, err := j.out(args...)
+	if err != nil {
+		return nil, err
+	}
+	return lines(out), nil
+}
+
 // Has reports whether revset is non-empty. An unresolvable revset (such as a
 // bookmark that does not exist) is an error, not false.
 func (j JJ) Has(revset string) (bool, error) {
