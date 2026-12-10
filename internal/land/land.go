@@ -13,6 +13,7 @@ import (
 	"github.com/Buttars/kybern/internal/jj"
 	"github.com/Buttars/kybern/internal/run"
 	"github.com/Buttars/kybern/internal/state"
+	"github.com/Buttars/kybern/internal/td"
 	"github.com/Buttars/kybern/internal/ws"
 )
 
@@ -55,7 +56,31 @@ func (l *Lander) tell(name, text string) {
 	}
 }
 
-// Land lands bookmark NAME. It is safe to call repeatedly: with the PR already
+// userLands ends a refusal sent to a session: landing is the user's to retry.
+const userLands = "Don't land it yourself: the user lands it with `ai-ws land`."
+
+// unapproved lists the tasks on bookmark NAME in this repo that are not
+// closed. Tasks kept in another repo's td database (repo: labels) aren't
+// visible here; td-review checked those before queueing the landing.
+func (l *Lander) unapproved(name string) ([]string, error) {
+	r := l.Repo
+	tasks, err := td.TD{R: r.JJ.R, Dir: r.Root}.WithLabel("bookmark:" + name)
+	if err != nil {
+		return nil, fmt.Errorf("reading the tasks on %s: %w", name, err)
+	}
+	var pending []string
+	for _, t := range tasks {
+		if repo := t.Label("repo"); repo != "" && repo != r.Name {
+			continue
+		}
+		if t.Status != "closed" {
+			pending = append(pending, t.ID)
+		}
+	}
+	return pending, nil
+}
+
+// Land lands bookmark NAME, once every task on it is approved. It is safe to call repeatedly: with the PR already
 // open for the same head, or the bookmark already pushed, it does nothing.
 func (l *Lander) Land(name string) error {
 	r := l.Repo
@@ -64,6 +89,13 @@ func (l *Lander) Land(name string) error {
 		return err
 	}
 	defer unlock()
+
+	if pending, err := l.unapproved(name); err != nil {
+		return err
+	} else if len(pending) > 0 {
+		l.ask(name, "not landed: not approved: "+strings.Join(pending, ", ")+"; approving the last of them lands it (td-review approve)")
+		return ErrNotLanded
+	}
 
 	if err := r.JJ.Fetch(); err != nil {
 		fmt.Printf("ai-ws: fetch failed, using local bookmarks: %v\n", err)
@@ -87,13 +119,13 @@ func (l *Lander) Land(name string) error {
 		return ErrNotLanded
 	}
 	if !clean {
-		l.ask(name, "not landed: its workspace has uncommitted changes")
-		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has uncommitted changes. Commit them (`jj describe`, then `jj new`) or discard them, then run `ai-ws land %s`.", name, name))
+		l.ask(name, "not landed: its workspace has uncommitted changes; its agent is fixing it; once it hands off, run 'ai-ws land "+name+"'")
+		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has uncommitted changes. Commit them (`jj describe`, then `jj new`) or discard them, then hand off (`td handoff`). %s", name, userLands))
 		return ErrNotLanded
 	}
 	if err := r.Advance(name); errors.Is(err, ws.ErrOffLine) {
-		l.ask(name, "not landed: its workspace has commits that are not on "+name)
-		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has commits that don't descend from %s, so landing would leave them out. Rebase them onto %s (`jj rebase -s <first commit> -d %s`), then run `ai-ws land %s`.", name, name, name, name, name))
+		l.ask(name, "not landed: its workspace has commits that are not on "+name+"; its agent is fixing it; once it hands off, run 'ai-ws land "+name+"'")
+		l.tell(name, fmt.Sprintf("Landing %s was refused: this workspace has commits that don't descend from %s, so landing would leave them out. Rebase them onto %s (`jj rebase -s <first commit> -d %s`), then hand off (`td handoff`). %s", name, name, name, name, userLands))
 		return ErrNotLanded
 	} else if err != nil {
 		return err
@@ -151,8 +183,8 @@ func (l *Lander) Land(name string) error {
 			l.ask(name, "rebase conflicted and undoing it failed: "+rerr.Error())
 			return ErrNotLanded
 		}
-		l.ask(name, "not landed: conflicts with "+trunk+"; rebase undone")
-		l.tell(name, fmt.Sprintf("Landing %s was refused: rebasing it onto %s conflicts. Rebase it yourself (`jj rebase -b %s -d 'trunk()'`), resolve the conflicts, make sure %s points at the resolved commit, then run `ai-ws land %s`.", name, trunk, name, name, name))
+		l.ask(name, "not landed: conflicts with "+trunk+"; rebase undone; its agent is resolving it; once it hands off, run 'ai-ws land "+name+"'")
+		l.tell(name, fmt.Sprintf("Landing %s was refused: rebasing it onto %s conflicts. Rebase it yourself (`jj rebase -b %s -d 'trunk()'`), resolve the conflicts, make sure %s points at the resolved commit, then hand off (`td handoff`). %s", name, trunk, name, name, userLands))
 		return ErrNotLanded
 	}
 	if err := r.Store.DeleteWaiting(r.Root, name); err != nil {

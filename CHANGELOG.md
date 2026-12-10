@@ -15,6 +15,9 @@ will follow semver once the first one ships.
 - Restarting a task resumes its harness session where the harness can, and a
   tab the user closed is never reopened.
 - Landing deletes the bookmark's branch from the remote.
+- `ai-ws land` refuses a bookmark while any of its tasks is not approved. A
+  refusal the agent must fix asks it to fix and hand off, and tells the user
+  to run `ai-ws land`; agents no longer land their own work.
 
 ### Removed
 
