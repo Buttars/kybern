@@ -22,14 +22,15 @@ import (
 )
 
 type FakePR struct {
-	Number   int
-	Branch   string
-	State    string
-	Head     string
-	Reviews  []map[string]any
-	Comments []map[string]any
-	Checks   []map[string]any
-	Inline   []map[string]any
+	Number    int
+	Branch    string
+	State     string
+	Head      string
+	Mergeable string // MERGEABLE when empty
+	Reviews   []map[string]any
+	Comments  []map[string]any
+	Checks    []map[string]any
+	Inline    []map[string]any
 }
 
 type Env struct {
@@ -325,7 +326,8 @@ func (e *Env) gh(args []string) (string, error) {
 		}
 		data, err := json.Marshal(map[string]any{
 			"number": pr.Number, "url": url(pr.Number), "state": pr.State, "headRefOid": pr.Head,
-			"reviews": nonNil(pr.Reviews), "comments": nonNil(pr.Comments), "statusCheckRollup": nonNil(pr.Checks),
+			"mergeable": mergeable(pr.Mergeable),
+			"reviews":   nonNil(pr.Reviews), "comments": nonNil(pr.Comments), "statusCheckRollup": nonNil(pr.Checks),
 		})
 		return string(data), err
 	case args[0] == "api":
@@ -449,4 +451,11 @@ func (e *Env) td(args []string) (string, error) {
 	}
 	data, err := json.Marshal(out)
 	return string(data), err
+}
+
+func mergeable(m string) string {
+	if m == "" {
+		return "MERGEABLE"
+	}
+	return m
 }

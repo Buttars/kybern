@@ -82,6 +82,43 @@ func TestRelaysFailingChecksOncePerHead(t *testing.T) {
 	}
 }
 
+func TestRelaysMergeConflictOncePerHead(t *testing.T) {
+	e, d := opened(t)
+	pr := e.PRs[1]
+	pr.Mergeable = "CONFLICTING"
+
+	got := poll(t, e, d)
+	if len(got) != 1 || !strings.Contains(got[0], "conflicts with trunk") || !strings.Contains(got[0], "jj rebase -b w1 -d 'trunk()'") || !strings.Contains(got[0], "jj git push -b w1") {
+		t.Fatalf("first conflict: prompts = %v", got)
+	}
+	if got := poll(t, e, d); len(got) != 0 {
+		t.Fatalf("same conflicting head reported twice: %v", got)
+	}
+	pr.Head = "new-head"
+	if got := poll(t, e, d); len(got) != 1 {
+		t.Fatalf("new conflicting head not reported: %v", got)
+	}
+
+	pr.Head = "third-head"
+	pr.Mergeable = "UNKNOWN"
+	if got := poll(t, e, d); len(got) != 0 {
+		t.Fatalf("UNKNOWN prompted: %v", got)
+	}
+	if rec, _ := e.Store.LoadPR(e.Root, "w1"); rec.ConflictHead != "new-head" {
+		t.Fatalf("UNKNOWN changed ConflictHead to %q", rec.ConflictHead)
+	}
+
+	pr.Head = "new-head"
+	pr.Mergeable = "MERGEABLE"
+	if got := poll(t, e, d); len(got) != 0 {
+		t.Fatalf("MERGEABLE prompted: %v", got)
+	}
+	pr.Mergeable = "CONFLICTING"
+	if got := poll(t, e, d); len(got) != 1 {
+		t.Fatalf("conflict after MERGEABLE on the same head not reported: %v", got)
+	}
+}
+
 func TestMergedRemovesWorkspace(t *testing.T) {
 	e, d := opened(t)
 	e.PRs[1].State = "MERGED"

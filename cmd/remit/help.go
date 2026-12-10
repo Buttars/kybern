@@ -120,8 +120,9 @@ for and delivered to sessions, and the errors watchd carries on past.`},
 		detail: `Landing needs it: approval queues a bookmark and watchd lands it. In every repo
 Remit knows, it also returns a rejected task's review comments to its session,
 blocks a task whose session is gone ("agent gone") or whose stacked bookmark a
-rebase left conflicted, relays PR review comments and failing checks, and starts
-sessions with pickup on. remit help config lists its intervals.`},
+rebase left conflicted, relays PR review comments, failing checks and merge
+conflicts, and starts sessions with pickup on. remit help config lists its
+intervals.`},
 	{name: "session tell", usage: "WORK -m TEXT", stage: stageSession,
 		summary: "queue a message for the session, delivered once it is idle",
 		flags:   flags{"-m": true}, min: 1, max: 1, check: checkMessage, run: tellCmd,
@@ -257,10 +258,11 @@ HOW IT FITS TOGETHER
   diff, and o jumps to its session. Closing the last task with that bookmark
   queues it, and watchd lands it within seconds; watchd is the only landing
   path, so td approve warns when it is not running. In PR mode the session stays
-  until the PR merges: watchd relays review comments and failing checks to it.
-  After the merge, or a push to trunk, the workspace and tab go at once; the
-  session's handoff is the record of what it did. Stacked bookmarks wait for the
-  one below to reach trunk, then land on their own once their tasks are closed.
+  until the PR merges: watchd relays review comments, failing checks and
+  merge conflicts to it. After the merge, or a push to trunk, the workspace and
+  tab go at once; the session's handoff is the record of what it did. Stacked
+  bookmarks wait for the one below to reach trunk, then land on their own once
+  their tasks are closed.
 
   watchd returns a rejected task's review comments to its session, and blocks a
   task whose session is gone ("agent gone") or whose stacked bookmark a rebase

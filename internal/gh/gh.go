@@ -47,6 +47,7 @@ type PR struct {
 	URL               string    `json:"url"`
 	State             string    `json:"state"`
 	HeadRefOid        string    `json:"headRefOid"`
+	Mergeable         string    `json:"mergeable"` // MERGEABLE, CONFLICTING, or UNKNOWN while GitHub computes it
 	Reviews           []Review  `json:"reviews"`
 	Comments          []Comment `json:"comments"`
 	StatusCheckRollup []Check   `json:"statusCheckRollup"`
@@ -112,10 +113,10 @@ func (g GH) Create(head, base string) (*PR, error) {
 	return &PR{Number: n, URL: url, State: "OPEN"}, nil
 }
 
-// View fetches a PR by number with its reviews, comments and checks.
+// View fetches a PR by number with its mergeability, reviews, comments and checks.
 func (g GH) View(number int) (*PR, error) {
 	out, err := g.out("pr", "view", strconv.Itoa(number),
-		"--json", "number,url,state,headRefOid,reviews,comments,statusCheckRollup")
+		"--json", "number,url,state,headRefOid,mergeable,reviews,comments,statusCheckRollup")
 	if err != nil {
 		return nil, err
 	}

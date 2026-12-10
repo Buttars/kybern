@@ -2,6 +2,7 @@ package gh_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +48,7 @@ func runContract(t *testing.T, w world) {
 		t.Fatalf("PRForHead = %+v, %v", found, err)
 	}
 	pr, err := g.View(created.Number)
-	if err != nil || pr.Number != created.Number || pr.URL != created.URL || pr.State != "OPEN" || pr.HeadRefOid != head {
+	if err != nil || pr.Number != created.Number || pr.URL != created.URL || pr.State != "OPEN" || pr.HeadRefOid != head || !slices.Contains([]string{"MERGEABLE", "CONFLICTING", "UNKNOWN"}, pr.Mergeable) {
 		t.Fatalf("View = %+v, %v", pr, err)
 	}
 	inline, err := g.InlineComments(created.Number)

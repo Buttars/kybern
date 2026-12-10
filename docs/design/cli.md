@@ -291,7 +291,7 @@ Every feature FEATURES.md keeps, merges or redesigns, and where it's reached.
 |              | Recovery landing                                            | `remit land`                                                      |
 |              | PR mode and push mode                                       | `land`                                                            |
 |              | Advance, freshen, conflict revert, waiting bookmarks        | watchd; `remit land`                                              |
-|              | PR comments and failing checks relayed; marker and reply    | watchd; `remit task reply`                                        |
+|              | PR comments, checks and conflicts relayed; marker and reply | watchd; `remit task reply`                                        |
 |              | Merge handling; PR closed; following a PR                   | watchd; `remit prune`                                             |
 |              | Approved plan drops its bookmark                            | `remit approve`                                                   |
 |              | Handoff covers decisions and what's left                    | `remit task handoff`; the agent contract                          |
