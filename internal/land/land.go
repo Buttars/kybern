@@ -182,7 +182,7 @@ func (l *Lander) pushToTrunk(name, trunk, remote string, in jj.JJ, rebaseOp stri
 	if err := r.Store.MarkLanded(r.Root, name); err != nil {
 		return err
 	}
-	if err := r.JJ.BookmarkDelete(name); err != nil {
+	if err := r.DropBookmark(name); err != nil {
 		return err
 	}
 	l.notify(name, "pushed to "+trunk)
@@ -269,7 +269,7 @@ func (l *Lander) Merged(name string) error {
 			}
 		}
 		if outside, _ := r.JJ.Has(b + " ~ ::trunk()"); outside {
-			if err := r.JJ.BookmarkDelete(name); err != nil {
+			if err := r.DropBookmark(name); err != nil {
 				return err
 			}
 		}

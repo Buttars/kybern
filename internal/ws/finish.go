@@ -16,6 +16,30 @@ func (r *Repo) Finish(name string) error {
 	return nil
 }
 
+// DropBookmark deletes bookmark NAME here and on every remote that has it.
+// Left on a remote, its pre-rebase commits come back with each fetch as
+// divergent copies of the ones that landed. A failed remote delete is
+// reported to the user; only a failed local delete is an error.
+func (r *Repo) DropBookmark(name string) error {
+	remotes, err := r.JJ.BookmarkRemotes(name)
+	if err != nil {
+		return err
+	}
+	for _, remote := range remotes {
+		// An untracked remote bookmark ignores the local delete.
+		_ = r.JJ.BookmarkTrack(name, remote)
+	}
+	if err := r.JJ.BookmarkDelete(name); err != nil {
+		return err
+	}
+	for _, remote := range remotes {
+		if err := r.JJ.Push(remote, name); err != nil {
+			r.Notify(name, "deleted locally, but deleting it from "+remote+" failed: "+err.Error()+"; run 'jj git push --remote "+remote+" -b exact:"+name+"'", "request")
+		}
+	}
+	return nil
+}
+
 // DropPlan deletes NAME's bookmark and removes its workspace once its plan
 // task is approved: a plan is a Plan: comment, so there is nothing to land.
 // Commits on the bookmark or in its workspace are not a plan, so a bookmark
@@ -46,7 +70,7 @@ func (r *Repo) DropPlan(name string) error {
 	}
 	// Before Remove: closing the tab ends the caller when it runs there.
 	if has {
-		if err := r.JJ.BookmarkDelete(name); err != nil {
+		if err := r.DropBookmark(name); err != nil {
 			return err
 		}
 	}
