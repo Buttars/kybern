@@ -49,6 +49,10 @@ will follow semver once the first one ships.
 
 ### Fixed
 
+- A session in a workspace whose dev shell is devenv starts when devenv's
+  shell hook is on. The hook started a nested `devenv shell` at the tab's first
+  prompt, and the session command was lost to it. The session now runs in
+  `devenv shell` itself.
 - Landing targets trunk's own bookmark, not a merged one beside it.
 - watchd writes its own errors to the debug log.
 - A state record that does not parse is skipped instead of stalling watchd

@@ -611,6 +611,50 @@ func TestLaunchSkipsMissingEnvTools(t *testing.T) {
 	}
 }
 
+func TestLaunchStartsAgentInDevenvShell(t *testing.T) {
+	for name, c := range map[string]struct {
+		files   []string
+		changed string
+		missing bool
+		wrapped bool
+	}{
+		"devenv only":    {files: []string{"devenv.nix"}, wrapped: true},
+		"with .envrc":    {files: []string{".envrc", "devenv.nix"}},
+		"no env files":   {},
+		"devenv held":    {files: []string{"devenv.nix"}, changed: "devenv.nix"},
+		"devenv missing": {files: []string{"devenv.nix"}, missing: true},
+		"only .envrc":    {files: []string{".envrc"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := testrepo.New(t)
+			if c.files != nil {
+				onTrunk(e, c.files...)
+			}
+			e.Missing["devenv"] = c.missing
+			l := ws.Launch{Task: "td-1", Harness: "claude"}
+			if c.changed != "" {
+				e.Workspace("base", "master", c.changed, "changed\n")
+				l.On, l.NoWait = "base", true
+			}
+			e.Tasks = []td.Task{spec("td-1", "Thing")}
+
+			launch(t, e, l)
+
+			runs, tabs := e.Called("herdr", "pane run"), e.Called("herdr", "tab create")
+			if len(runs) != 1 || len(tabs) != 1 {
+				t.Fatalf("pane run %v, tab create %v", runs, tabs)
+			}
+			guard := "--env _DEVENV_HOOK_ACTIVATED=" + e.WS("thing")
+			if got := strings.Contains(runs[0], " devenv shell -- claude"); got != c.wrapped {
+				t.Fatalf("pane run = %v", runs)
+			}
+			if got := strings.Contains(tabs[0], guard); got != c.wrapped {
+				t.Fatalf("tab create = %v", tabs)
+			}
+		})
+	}
+}
+
 func TestCreateAllowsEnv(t *testing.T) {
 	e := testrepo.New(t)
 	onTrunk(e, ".envrc")

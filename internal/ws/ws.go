@@ -229,7 +229,7 @@ func (r *Repo) Create(name, herdrWorkspace, agent string) error {
 	if note != "" {
 		r.Notify(name, note, "request")
 	}
-	return r.Herdr.OpenAgentTab(r.where(herdrWorkspace), dir, r.TabLabel(name), agent, nil, true)
+	return r.openAgentTab(r.where(herdrWorkspace), name, agent, nil, true)
 }
 
 // envTool is an environment adapter: the files its allow trusts, the first
@@ -307,6 +307,33 @@ func (r *Repo) allowEnv(name string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// openAgentTab opens NAME's tab and starts agent there, inside the dev shell
+// when devenv is the only environment adapter in use and its files are
+// allowed. devenv's shell hook would otherwise start a nested `devenv shell`
+// at the tab's first prompt, and the agent command herdr types into the pane
+// is lost to it. _DEVENV_HOOK_ACTIVATED is the hook's own guard against
+// re-entering a shell the user just left, so the hook stays out of the tab.
+// direnv loads into the tab's shell itself, so a workspace with .envrc is
+// left to it.
+func (r *Repo) openAgentTab(where herdr.Where, name, agent string, env []string, focus bool) error {
+	dir := r.Dir(name)
+	held, inUse, err := r.envCheck(name)
+	if err != nil {
+		return err
+	}
+	if held == nil && len(inUse) == 1 && inUse[0].files[0] == "devenv.nix" {
+		_, err := r.JJ.R.Run(run.Cmd{Dir: dir, Name: "devenv", Args: []string{"version"}})
+		switch {
+		case err == nil:
+			agent = "devenv shell -- " + agent
+			env = append(slices.Clone(env), "_DEVENV_HOOK_ACTIVATED="+dir)
+		case !errors.Is(err, exec.ErrNotFound):
+			return err
+		}
+	}
+	return r.Herdr.OpenAgentTab(where, dir, r.TabLabel(name), agent, env, focus)
 }
 
 // EnvNote tells an agent its dev shell isn't loaded and why.
