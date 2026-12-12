@@ -372,7 +372,7 @@ func (r *Repo) startAgent(rec state.Launch, dir string, focus, noWait bool) erro
 		return err
 	}
 	if tab == "" {
-		if err := r.Herdr.OpenAgentTab(r.where(rec.HerdrWorkspace), dir, label, rec.Agent, []string{"TD_TASK=" + rec.Task}, focus); err != nil {
+		if err := r.openAgentTab(r.where(rec.HerdrWorkspace), rec.Name, rec.Agent, []string{"TD_TASK=" + rec.Task}, focus); err != nil {
 			return err
 		}
 	}
@@ -502,7 +502,7 @@ func (r *Repo) Relaunch(task, name, agent, text string, sess state.Session) erro
 	if err := r.Store.SaveRepo(r.Root); err != nil {
 		return err
 	}
-	if err := r.Herdr.OpenAgentTab(r.where(""), dir, r.TabLabel(name), agent, []string{"TD_TASK=" + task}, false); err != nil {
+	if err := r.openAgentTab(r.where(""), name, agent, []string{"TD_TASK=" + task}, false); err != nil {
 		return err
 	}
 	return r.Store.Enqueue(state.Message{Repo: r.Root, Name: name, Text: text})

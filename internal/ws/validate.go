@@ -140,7 +140,7 @@ func (r *Repo) launchValidation(tasks td.TD, cfg config.Config, harness string, 
 	}
 	started(name)
 	agent := agentSession(cfg, harness, ValidateAgent, "")
-	return name, r.Herdr.OpenAgentTab(r.where(""), dir, r.TabLabel(name), agent, []string{"TD_TASK=" + rec.Task}, false)
+	return name, r.openAgentTab(r.where(""), name, agent, []string{"TD_TASK=" + rec.Task}, false)
 }
 
 // Verdict ends the validation of task id: a pass comments verdict on the

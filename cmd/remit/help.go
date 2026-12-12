@@ -44,6 +44,8 @@ bookmark:NAME. A herdr tab opens there, running a session of $HERDR_AGENT
 (default claude) in the task's agent (remit help labels) with TD_TASK set, and
 the session is told to work the task, naming the plan tasks to read. It builds
 on --on BOOKMARK, else trunk(), or the bookmark of a dependency still in review.
+When the workspace's dev shell is devenv without an .envrc, the session runs in
+` + "`devenv shell`" + ` and the tab's shell doesn't start devenv's hook.
 
 A task whose session is gone gets one back on its bookmark and is unblocked,
 resuming its session where the harness can, with any review comments it missed.
