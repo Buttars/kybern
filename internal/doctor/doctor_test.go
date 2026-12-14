@@ -97,14 +97,6 @@ func TestChecks(t *testing.T) {
 			s.e.Tasks = []td.Task{task}
 		}, false},
 
-		{"in review without bookmark", doctor.KindReviewNoBookmark, "td-1", func(t *testing.T, s *setup) {
-			s.e.Tasks = []td.Task{spec("td-1", "in_review")}
-		}, true},
-		{"in review with bookmark", doctor.KindReviewNoBookmark, "td-1", func(t *testing.T, s *setup) {
-			s.e.Workspace("b", "master", "b.txt", "b\n")
-			s.e.Tasks = []td.Task{spec("td-1", "in_review", "bookmark:b")}
-		}, false},
-
 		{"missing dependency", doctor.KindMissingDep, "td-1", func(t *testing.T, s *setup) {
 			s.e.Tasks = []td.Task{spec("td-1", "open")}
 			s.e.Deps["td-1"] = []string{"td-9"}
@@ -205,6 +197,16 @@ func TestHealthyRepoHasNoFindings(t *testing.T) {
 	})
 	if len(fs) != 0 {
 		t.Fatalf("findings = %+v", fs)
+	}
+}
+
+func TestWorkOutsideRemitHasNoFindings(t *testing.T) {
+	fs := run(t, func(s *setup) {
+		s.cfg.Agents = map[string]map[string]config.Session{"build": {"claude": {}}}
+		s.e.Tasks = []td.Task{spec("td-1", "in_progress"), spec("td-2", "blocked"), spec("td-3", "in_review")}
+	})
+	if len(fs) != 0 {
+		t.Fatalf("findings = %+v; unmanaged tasks are deliberate, not problems", fs)
 	}
 }
 

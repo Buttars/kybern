@@ -22,20 +22,19 @@ import (
 )
 
 const (
-	KindConfig           = "config"
-	KindHarness          = "harness"
-	KindHarnessSettings  = "harness-settings"
-	KindMaxAgents        = "max-agents"
-	KindUnspecified      = "unspecified"
-	KindAgent            = "agent"
-	KindUnknownRepo      = "unknown-repo"
-	KindBookmarkGone     = "bookmark-gone"
-	KindNoAgent          = "no-agent"
-	KindReviewNoBookmark = "review-no-bookmark"
-	KindMissingDep       = "missing-dep"
-	KindSplitDeps        = "split-deps"
-	KindCorruptRecord    = "corrupt-record"
-	KindDevShell         = "dev-shell"
+	KindConfig          = "config"
+	KindHarness         = "harness"
+	KindHarnessSettings = "harness-settings"
+	KindMaxAgents       = "max-agents"
+	KindUnspecified     = "unspecified"
+	KindAgent           = "agent"
+	KindUnknownRepo     = "unknown-repo"
+	KindBookmarkGone    = "bookmark-gone"
+	KindNoAgent         = "no-agent"
+	KindMissingDep      = "missing-dep"
+	KindSplitDeps       = "split-deps"
+	KindCorruptRecord   = "corrupt-record"
+	KindDevShell        = "dev-shell"
 )
 
 // Finding is one problem. Fix is a command to run when the fix is mechanical,
@@ -175,11 +174,9 @@ func taskFindings(e Env) ([]Finding, error) {
 			}
 			add(KindAgent, "needs "+agent, fix)
 		}
+		// No finding for a task without a bookmark: label. It is unmanaged,
+		// worked or finished outside remit on purpose; remit status lists it.
 		b := t.Label("bookmark")
-		if b == "" && t.Status == "in_review" {
-			add(KindReviewNoBookmark, "is in review without a bookmark: label, so there is nothing to review or land",
-				"label it with the bookmark holding its work (td update "+t.ID+" --add-label bookmark:…), or reject it: td reject "+t.ID)
-		}
 		if b != "" {
 			f, err := bookmarkFinding(e, t, b)
 			if err != nil {
