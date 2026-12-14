@@ -39,6 +39,7 @@ silently_, _contract ships_, _one source of truth_, _one pattern_.
 | -------------------------------------------------------------------------- | -------- | ---------------------- | ----------------------------------------------------------------------------------- |
 | `ai-ws task ID` with `--on`, `--no-focus`, `--force`                       | keep     | many agents            | Flags before or after the ID, for td's hook                                         |
 | Refusals for unstartable and not-ready tasks, naming the reason            | keep     | nothing stops silently |                                                                                     |
+| Adopt an unmanaged task with `remit run`                                   | keep     | nothing stops silently | ADR-0008. Never through pickup; refused while the main checkout has changes         |
 | Bookmark naming from the task title                                        | keep     | many agents            |                                                                                     |
 | Opening prompt, naming the plans to read                                   | keep     | one source of truth    |                                                                                     |
 | Session started in its agent (harness settings, opencode session creation) | keep     | swappable tools        | Moves into the harness adapter                                                      |
