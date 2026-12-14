@@ -24,6 +24,7 @@ const (
 	FlagNotLanded   = "closed, not landed"
 	FlagStale       = "stale"
 	FlagNoWorkspace = "no workspace"
+	FlagUnmanaged   = "outside remit"
 )
 
 type Row struct {
@@ -36,8 +37,9 @@ type Row struct {
 }
 
 // Collect builds one row per ai-ws workspace, then one per task whose
-// bookmark: label names no workspace. A source that can't be read (herdr not
-// running, GitHub unreachable) shows as "?" rather than failing the command.
+// bookmark: label names no workspace, then one, bookmark "-", for the
+// unmanaged tasks. A source that can't be read (herdr not running, GitHub
+// unreachable) shows as "?" rather than failing the command.
 func Collect(repo *ws.Repo, tasks td.TD) ([]Row, error) {
 	names, err := repo.JJ.WorkspaceNames()
 	if err != nil {
@@ -49,7 +51,12 @@ func Collect(repo *ws.Repo, tasks td.TD) ([]Row, error) {
 	}
 	byBookmark := map[string][]td.Task{}
 	var bookmarks []string
+	var unmanaged []td.Task
 	for _, t := range all {
+		if ws.Unmanaged(t) {
+			unmanaged = append(unmanaged, t)
+			continue
+		}
 		b := t.Label("bookmark")
 		if r := t.Label("repo"); b == "" || r != "" && r != repo.Name {
 			continue
@@ -91,6 +98,9 @@ func Collect(repo *ws.Repo, tasks td.TD) ([]Row, error) {
 			continue
 		}
 		rows = append(rows, Row{Bookmark: b, Tasks: byBookmark[b], Agent: "-", PR: "-", CI: "-", Flags: []string{FlagNoWorkspace}})
+	}
+	if len(unmanaged) > 0 {
+		rows = append(rows, Row{Bookmark: "-", Tasks: unmanaged, Agent: "-", PR: "-", CI: "-", Flags: []string{FlagUnmanaged}})
 	}
 	return rows, nil
 }
