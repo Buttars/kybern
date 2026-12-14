@@ -155,14 +155,27 @@ func Plans(tasks td.TD, id string) ([]string, error) {
 	return out, nil
 }
 
-// startable refuses a task that already has an agent, is past open, or is not
-// specified. Unlike ready, --force does not override it.
+// Unmanaged reports whether t was claimed through td directly: in progress or
+// blocked with no bookmark: label, so no workspace, agent or landing.
+func Unmanaged(t td.Task) bool {
+	return t.Label("bookmark") == "" && (t.Status == "in_progress" || t.Status == "blocked")
+}
+
+// startable refuses a task that already has an agent, can't be started from
+// its status, or is not specified. An unmanaged task in progress is adopted.
+// Unlike ready, --force does not override it.
 func startable(t td.Task, known []string) error {
 	if b := t.Label("bookmark"); b != "" {
 		return fmt.Errorf("%s already has agent %s; press o in td monitor or run td-review go %s to reach it", t.ID, b, t.ID)
 	}
-	if t.Status != "open" {
-		return fmt.Errorf("%s is %s; only open tasks can be started", t.ID, t.Status)
+	switch t.Status {
+	case "open", "in_progress":
+	case "blocked":
+		return fmt.Errorf("%s is blocked outside remit; answer it and unblock it (td unblock %s), then run remit run %s", t.ID, t.ID, t.ID)
+	case "in_review":
+		return fmt.Errorf("%s is in review; to redo it in a workspace, reject it (td reject %s), then run remit run %s", t.ID, t.ID, t.ID)
+	default:
+		return fmt.Errorf("%s is %s; only open tasks, or ones in progress outside remit, can be started", t.ID, t.Status)
 	}
 	if missing := pickup.Missing(t, known); len(missing) > 0 {
 		return fmt.Errorf("%s is missing its %s; add them with td update %s", t.ID, strings.Join(missing, " and "), t.ID)
@@ -261,6 +274,12 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 			return "", err
 		}
 	}
+	adopt := task.Status == "in_progress"
+	if adopt {
+		if err := r.cleanMainCheckout(task.ID); err != nil {
+			return "", err
+		}
+	}
 	plans, err := Plans(tasks, task.ID)
 	if err != nil {
 		return "", err
@@ -277,7 +296,8 @@ func (r *Repo) Launch(tasks td.TD, l Launch) (string, error) {
 		return "", err
 	}
 	rec := state.Launch{Repo: r.Root, Task: task.ID, Name: name, Base: base, Agent: agent, Session: sess,
-		On: l.On, Prompt: OpeningPrompt(task.ID, name, plans), HerdrWorkspace: l.HerdrWorkspace, At: time.Now().UTC()}
+		On: l.On, Prompt: OpeningPrompt(task.ID, name, plans), HerdrWorkspace: l.HerdrWorkspace,
+		Adopt: adopt, AdoptFrom: task.ImplementerSession, At: time.Now().UTC()}
 	if err := r.Store.SaveLaunch(rec); err != nil {
 		return "", err
 	}
@@ -348,11 +368,50 @@ func (r *Repo) finishLaunch(tasks td.TD, rec state.Launch, focus, noWait bool, s
 			return r.undoLaunch(tasks, rec, err)
 		}
 	}
+	// Unstarted last, once the bookmark label keeps pickup off the open task:
+	// td refuses a second session's start while the first still holds it.
+	if rec.Adopt && task.Status == "in_progress" && task.ImplementerSession == rec.AdoptFrom {
+		if err := r.adopt(tasks, rec); err != nil {
+			return name, errors.Join(err, r.Store.DeleteLaunch(r.Root, rec.Task))
+		}
+	}
 	err = r.startAgent(rec, dir, focus, noWait)
 	if err == nil {
 		started(name)
 	}
 	return name, errors.Join(err, r.Store.DeleteLaunch(r.Root, rec.Task))
+}
+
+func (r *Repo) adopt(tasks td.TD, rec state.Launch) error {
+	from := ""
+	if rec.AdoptFrom != "" {
+		from = " under session " + rec.AdoptFrom
+	}
+	note := "Adopted by remit into workspace " + rec.Name + ". It was in progress outside remit" + from +
+		", which may still be running in " + r.Root + "."
+	if err := tasks.Comment(rec.Task, note); err != nil {
+		return err
+	}
+	if err := tasks.Unstart(rec.Task); err != nil {
+		return fmt.Errorf("unstarting %s for its new session: %w; run td unstart %s, then remit run %s", rec.Task, err, rec.Task, rec.Task)
+	}
+	return nil
+}
+
+// cleanMainCheckout refuses to adopt task while the default workspace has
+// uncommitted changes: they are likely its work, and the new workspace starts
+// without them.
+func (r *Repo) cleanMainCheckout(task string) error {
+	if err := r.JJ.Snapshot(); err != nil {
+		return err
+	}
+	dirty, err := r.JJ.Has(jj.WorkingCopy("default") + " & ~empty()")
+	if err != nil || !dirty {
+		return err
+	}
+	return fmt.Errorf("%s is in progress outside remit, and %s has uncommitted changes that may be its work, "+
+		"which a new workspace would start without. Finish it there, or set the changes aside (jj new) and run remit run %s",
+		task, r.Root, task)
 }
 
 func (r *Repo) startAgent(rec state.Launch, dir string, focus, noWait bool) error {

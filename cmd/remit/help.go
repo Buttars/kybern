@@ -50,12 +50,17 @@ When the workspace's dev shell is devenv without an .envrc, the session runs in
 A task whose session is gone gets one back on its bookmark and is unblocked,
 resuming its session where the harness can, with any review comments it missed.
 
-Refused for a task that is not open, or lacks a description or acceptance
-criteria (a plan task needs no criteria). Also refused, unless --force, for a
-held task, one deferred past today, one with a dependency not in review or
-closed (a plan task: not closed), and an epic none of whose open children could
-start (each child is listed with what stops it). --no-focus leaves focus where
-it is; td monitor's W uses it.`},
+A task in progress without a bookmark, started with td directly, is adopted: it
+gets a workspace as above, a comment naming the session that had started it,
+and is unstarted so its new session can start it. Refused while the main
+checkout has uncommitted changes, which may be its work. Pickup never adopts.
+
+Refused for a task blocked without a bookmark, in review or closed, or lacking a
+description or acceptance criteria (a plan task needs no criteria). Also
+refused, unless --force, for a held task, one deferred past today, one with a
+dependency not in review or closed (a plan task: not closed), and an epic none
+of whose open children could start (each child is listed with what stops it).
+--no-focus leaves focus where it is; td monitor's W uses it.`},
 	{name: "pickup", usage: "on|off", stage: stageRun,
 		summary: "let watchd start sessions on this repo's tasks, or stop it",
 		min:     1, max: 1, check: checkPickup, run: pickupCmd,

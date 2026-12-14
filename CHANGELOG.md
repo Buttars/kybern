@@ -7,12 +7,21 @@ will follow semver once the first one ships.
 
 ### Added
 
+- `remit run` adopts a task started with td directly, outside a workspace: it
+  gets a workspace and session as usual, and a comment naming the session that
+  had started it. Refused while the main checkout has uncommitted changes.
+  Pickup never adopts. `remit status` lists such tasks as `outside remit`.
 - watchd tells the agent when its PR conflicts with trunk, once per PR head,
   with the steps to rebase, resolve and push. It never rebases or pushes
   itself.
 
 ### Changed
 
+- `td-review go` on a task without a bookmark says whether it hasn't started,
+  is being worked outside remit, or was finished outside it, and what to run.
+  `remit run` refusals name the command that gets the task going.
+- `remit doctor` no longer reports a task in review without a bookmark: it is
+  work finished outside remit, and approval already handles it.
 - The CLI is `remit`. Its commands are `run`, `land`, `done`, `prune`,
   `pickup`, `status`, `doctor`, `log`, `watchd`, `session tell`,
   `task verdict` and `task reply`. Wherever a command takes WORK, you can give

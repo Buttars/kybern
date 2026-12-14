@@ -221,15 +221,21 @@ func TestLaunchRefusesTasksNotReadyToStart(t *testing.T) {
 	withAgent.Labels = []string{"bookmark:other"}
 	inReview := spec("td-1", "Thing")
 	inReview.Status = "in_review"
+	blocked := spec("td-1", "Thing")
+	blocked.Status = "blocked"
+	closed := spec("td-1", "Thing")
+	closed.Status = "closed"
 	noAcceptance := spec("td-1", "Thing")
 	noAcceptance.Acceptance = " "
 	for name, c := range map[string]struct {
 		task td.Task
 		want string
 	}{
-		"has an agent":  {withAgent, "already has agent other"},
-		"not open":      {inReview, "td-1 is in_review"},
-		"not specified": {noAcceptance, "missing its acceptance criteria"},
+		"has an agent":       {withAgent, "already has agent other"},
+		"in review":          {inReview, "td-1 is in review; to redo it in a workspace, reject it (td reject td-1)"},
+		"unmanaged, blocked": {blocked, "td-1 is blocked outside remit; answer it and unblock it (td unblock td-1)"},
+		"closed":             {closed, "td-1 is closed; only open tasks, or ones in progress outside remit"},
+		"not specified":      {noAcceptance, "missing its acceptance criteria"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := testrepo.New(t)
@@ -248,6 +254,74 @@ func TestLaunchRefusesTasksNotReadyToStart(t *testing.T) {
 				t.Fatalf("labels changed to %v", e.Tasks[0].Labels)
 			}
 		})
+	}
+}
+
+func unmanaged(id, title string) td.Task {
+	t := spec(id, title)
+	t.Status, t.ImplementerSession = "in_progress", "ses_old"
+	return t
+}
+
+func TestLaunchAdoptsUnmanagedTask(t *testing.T) {
+	e := testrepo.New(t)
+	e.Tasks = []td.Task{unmanaged("td-1", "Thing")}
+
+	name := launch(t, e, ws.Launch{Task: "td-1", Harness: "claude"})
+
+	if name != "thing" || !slices.Contains(e.Tasks[0].Labels, "bookmark:thing") || e.Tasks[0].Status != "open" {
+		t.Fatalf("name %q, task %+v; want it labelled and unstarted for its new session", name, e.Tasks[0])
+	}
+	if c := e.Comments["td-1"]; len(c) != 1 || !strings.Contains(c[0].Text, "Adopted by remit into workspace thing") ||
+		!strings.Contains(c[0].Text, "under session ses_old") {
+		t.Fatalf("comments = %v", c)
+	}
+	var order []string
+	for _, c := range e.Calls {
+		switch s := c.String(); {
+		case strings.HasPrefix(s, "td update"):
+			order = append(order, "label")
+		case strings.HasPrefix(s, "td unstart"):
+			order = append(order, "unstart")
+		case strings.HasPrefix(s, "herdr tab create"):
+			order = append(order, "tab")
+		}
+	}
+	if strings.Join(order, ",") != "label,unstart,tab" {
+		t.Fatalf("order = %v; the label must keep pickup off the task before it is unstarted", order)
+	}
+}
+
+func TestLaunchRefusesUnmanagedTaskWithUncommittedWork(t *testing.T) {
+	e := testrepo.New(t)
+	e.Tasks = []td.Task{unmanaged("td-1", "Thing")}
+	e.Write("", "draft.txt", "half done\n")
+
+	_, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Harness: "claude"})
+	if err == nil || !strings.Contains(err.Error(), "has uncommitted changes that may be its work") ||
+		!strings.Contains(err.Error(), "remit run td-1") {
+		t.Fatalf("err = %v", err)
+	}
+	if exists(e.WS("thing")) || len(e.Called("td", "update")) != 0 || len(e.Called("td", "unstart")) != 0 || e.Tasks[0].Status != "in_progress" {
+		t.Fatal("refused adoption changed the task or left a workspace")
+	}
+}
+
+func TestResumedAdoptionLeavesTheNewSessionsStart(t *testing.T) {
+	e := testrepo.New(t)
+	task := unmanaged("td-1", "Thing")
+	task.ImplementerSession = "ses_new"
+	e.Tasks = []td.Task{task}
+	repo := e.Repo()
+	if err := repo.Store.SaveLaunch(state.Launch{Repo: repo.Root, Task: "td-1", Name: "thing", Base: "trunk()",
+		Agent: "claude", Adopt: true, AdoptFrom: "ses_old"}); err != nil {
+		t.Fatal(err)
+	}
+
+	launch(t, e, ws.Launch{Task: "td-1", Harness: "claude"})
+
+	if len(e.Called("td", "unstart")) != 0 || e.Tasks[0].Status != "in_progress" {
+		t.Fatal("resumed launch unstarted the task its new session had started")
 	}
 }
 
