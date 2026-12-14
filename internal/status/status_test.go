@@ -104,6 +104,28 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestStatusListsWorkOutsideRemit(t *testing.T) {
+	e := testrepo.New(t)
+	e.Tasks = []td.Task{
+		{ID: "td-1", Status: "in_progress"},
+		{ID: "td-2", Status: "blocked"},
+		{ID: "td-3", Status: "open"},
+		{ID: "td-4", Status: "in_review"},
+	}
+	rows := collect(t, e)
+	r, ok := rows["-"]
+	if len(rows) != 1 || !ok {
+		t.Fatalf("rows = %v, want one for the unmanaged tasks", slices.Sorted(maps.Keys(rows)))
+	}
+	var ids []string
+	for _, t := range r.Tasks {
+		ids = append(ids, t.ID)
+	}
+	if !slices.Equal(ids, []string{"td-1", "td-2"}) || !slices.Equal(r.Flags, []string{status.FlagUnmanaged}) {
+		t.Fatalf("row = tasks %v, flags %q; want td-1 and td-2 flagged %q", ids, r.Flags, status.FlagUnmanaged)
+	}
+}
+
 func TestStatusLandedIsNotFlagged(t *testing.T) {
 	e := testrepo.New(t)
 	e.Workspace("done", "master", "d.txt", "d\n")
