@@ -61,9 +61,20 @@ func (rv Reviewer) TaskTarget(id string) (Target, error) {
 	}
 	t := targetOf(task)
 	if t.Bookmark == "" {
-		return t, fmt.Errorf("%s has no bookmark: label", id)
+		return t, noBookmark(task)
 	}
 	return t, nil
+}
+
+func noBookmark(t td.Task) error {
+	switch {
+	case t.Status == "open":
+		return fmt.Errorf("%s hasn't started, so it has no workspace; start it with remit run %s", t.ID, t.ID)
+	case ws.Unmanaged(t):
+		return fmt.Errorf("%s is being worked outside remit, so it has no workspace or agent tab; remit run %s moves it into one", t.ID, t.ID)
+	default:
+		return fmt.Errorf("%s was finished outside remit, so it has no bookmark to show", t.ID)
+	}
 }
 
 // Pick lets the user choose among the bookmarks of in-review tasks.
