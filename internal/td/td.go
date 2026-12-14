@@ -31,6 +31,8 @@ type Task struct {
 	UpdatedAt   string   `json:"updated_at,omitempty"`
 	// DeferUntil is a local YYYY-MM-DD date.
 	DeferUntil string `json:"defer_until,omitempty"`
+	// ImplementerSession is the td session that last started the task.
+	ImplementerSession string `json:"implementer_session,omitempty"`
 	// Logs are filled by Show only.
 	Logs []Log `json:"logs,omitempty"`
 }
@@ -177,4 +179,9 @@ func (t TD) do(args ...string) error {
 // Unblock returns a blocked task to open.
 func (t TD) Unblock(id string) error {
 	return t.do("unblock", id)
+}
+
+// Unstart returns an in-progress task to open, whichever session started it.
+func (t TD) Unstart(id string) error {
+	return t.do("unstart", id)
 }

@@ -594,8 +594,13 @@ type Launch struct {
 	Session Session `json:"session"`
 	Prompt  string  `json:"prompt"`
 	// HerdrWorkspace is the herdr workspace ID the tab opens in.
-	HerdrWorkspace string    `json:"herdr_workspace,omitempty"`
-	At             time.Time `json:"at"`
+	HerdrWorkspace string `json:"herdr_workspace,omitempty"`
+	// Adopt marks a launch of an unmanaged task, and AdoptFrom the td session
+	// that had started it. The task is unstarted only while that session
+	// still holds it, so a resumed launch never unstarts the new session.
+	Adopt     bool      `json:"adopt,omitempty"`
+	AdoptFrom string    `json:"adopt_from,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 func (s Store) launchPath(repo, task string) string {
