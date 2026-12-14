@@ -38,6 +38,20 @@ func TestTargetDir(t *testing.T) {
 	}
 }
 
+func TestNoBookmarkSaysWhyAndWhatToRun(t *testing.T) {
+	for status, want := range map[string]string{
+		"open":        "td-1 hasn't started, so it has no workspace; start it with remit run td-1",
+		"in_progress": "td-1 is being worked outside remit, so it has no workspace or agent tab; remit run td-1 moves it into one",
+		"blocked":     "td-1 is being worked outside remit",
+		"in_review":   "td-1 was finished outside remit, so it has no bookmark to show",
+		"closed":      "td-1 was finished outside remit",
+	} {
+		if err := noBookmark(td.Task{ID: "td-1", Status: status}); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", status, err, want)
+		}
+	}
+}
+
 func TestShowDiffEmptyBookmark(t *testing.T) {
 	e := testrepo.New(t)
 	e.JJ("new", "master")

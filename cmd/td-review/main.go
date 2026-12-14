@@ -33,7 +33,8 @@ const help = `td-review: read and land the work behind td tasks.
                             every bookmark's. Other flags go to td approve
   td-review go [ID]         jump to the herdr tab of the agent working on the task
                             (without ID, pick among open tasks with a bookmark); o in
-                            td monitor runs it (TD_GO_COMMAND)
+                            td monitor runs it (TD_GO_COMMAND). A task without a
+                            bookmark has no tab; the error says why and what to run
   td-review --closed ID     td's TD_CLOSE_HOOK: once every task labelled with the
                             task's bookmark is closed, queue it for watchd to land
                             (warning when watchd is not running); drop it instead
