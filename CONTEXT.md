@@ -19,6 +19,13 @@ An open task that is not specified. A label and a comment say which field is
 missing, so no agent picks it up.
 _Avoid_: draft, incomplete
 
+**Unmanaged**:
+A task claimed through td directly rather than by Remit: in progress or
+blocked with no `bookmark:` label, so it has no workspace, agent or landing.
+It is deliberate, such as work only the user can do, and not a fault. Remit
+leaves it alone until `remit run` adopts it (ADR-0008); pickup never does.
+_Avoid_: orphaned, stray, untracked
+
 **Hold**:
 A label on a specified task that keeps agents from picking it up until the user
 removes it. Defer covers dated parking; hold covers "not until I say."

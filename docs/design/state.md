@@ -75,6 +75,11 @@ the component that owns it.
 The tab label is the only link between a bookmark and its tab, so it must
 stay unique. That is why it carries the repo's short name.
 
+A task with no `bookmark:` label has none of the items above. In progress or
+blocked, it is unmanaged (CONTEXT.md): someone claimed it through td directly.
+Only `remit run` adopts one (ADR-0008); until then Remit records nothing for
+it.
+
 ## From today
 
 - Records move from `~/.local/state/ai-ws/` to `~/.local/state/remit/`, and
