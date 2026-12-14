@@ -46,6 +46,7 @@ func comment(who, at, body string) map[string]any {
 }
 
 func TestRelaysReviewActivityOnce(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	pr := e.PRs[1]
 
@@ -66,6 +67,7 @@ func TestRelaysReviewActivityOnce(t *testing.T) {
 }
 
 func TestRelaysFailingChecksOncePerHead(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	pr := e.PRs[1]
 	pr.Checks = []map[string]any{{"name": "build", "conclusion": "FAILURE"}, {"name": "lint", "conclusion": "SUCCESS"}}
@@ -83,6 +85,7 @@ func TestRelaysFailingChecksOncePerHead(t *testing.T) {
 }
 
 func TestRelaysMergeConflictOncePerHead(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	pr := e.PRs[1]
 	pr.Mergeable = "CONFLICTING"
@@ -120,6 +123,7 @@ func TestRelaysMergeConflictOncePerHead(t *testing.T) {
 }
 
 func TestMergedRemovesWorkspace(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	e.PRs[1].State = "MERGED"
 	poll(t, e, d)
@@ -135,6 +139,7 @@ func TestMergedRemovesWorkspace(t *testing.T) {
 }
 
 func TestClosedKeepsWorkspace(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	e.PRs[1].State = "CLOSED"
 	poll(t, e, d)
@@ -147,6 +152,7 @@ func TestClosedKeepsWorkspace(t *testing.T) {
 }
 
 func TestSingleInstance(t *testing.T) {
+	t.Parallel()
 	e := testrepo.New(t)
 	unlock, ok, err := e.Store.TryLock("watchd")
 	if err != nil || !ok {
@@ -174,6 +180,7 @@ func pickupRepo(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 func blocks(e *testrepo.Env) []string { return e.Called("td", "block") }
 
 func TestBlocksTaskWhoseTabIsGone(t *testing.T) {
+	t.Parallel()
 	e, d := pickupRepo(t)
 	d.CheckAgents()
 	got := blocks(e)
@@ -187,6 +194,7 @@ func TestBlocksTaskWhoseTabIsGone(t *testing.T) {
 }
 
 func TestBlocksTaskWhoseAgentIsGone(t *testing.T) {
+	t.Parallel()
 	e, d := pickupRepo(t)
 	e.Tab("w1", "")
 	d.CheckAgents()
@@ -196,6 +204,7 @@ func TestBlocksTaskWhoseAgentIsGone(t *testing.T) {
 }
 
 func TestLiveAgentNotBlocked(t *testing.T) {
+	t.Parallel()
 	e, d := pickupRepo(t)
 	e.Tab("w1", "working")
 	e.Tasks = append(e.Tasks,
@@ -208,6 +217,7 @@ func TestLiveAgentNotBlocked(t *testing.T) {
 }
 
 func TestRepoLabelNamesTheTab(t *testing.T) {
+	t.Parallel()
 	e, d := pickupRepo(t)
 	e.Tasks[0].Labels = append(e.Tasks[0].Labels, "repo:other")
 	e.Agents["ai · other-w1"] = "idle"
@@ -218,6 +228,7 @@ func TestRepoLabelNamesTheTab(t *testing.T) {
 }
 
 func TestHerdrErrorBlocksNothing(t *testing.T) {
+	t.Parallel()
 	e, d := pickupRepo(t)
 	e.Fail["tab list"] = true
 	d.CheckAgents()
@@ -247,6 +258,7 @@ func rewrite(e *testrepo.Env, name, file, content string) {
 }
 
 func TestBlocksDependentWhoseRebaseConflicts(t *testing.T) {
+	t.Parallel()
 	e, d := stacked(t)
 	rewrite(e, "parent", "a.txt", "parent again\n")
 	d.CheckAgents()
@@ -264,6 +276,7 @@ func TestBlocksDependentWhoseRebaseConflicts(t *testing.T) {
 }
 
 func TestCleanRebaseLeavesDependent(t *testing.T) {
+	t.Parallel()
 	e, d := stacked(t)
 	rewrite(e, "parent", "p.txt", "more\n")
 	d.CheckAgents()
@@ -273,6 +286,7 @@ func TestCleanRebaseLeavesDependent(t *testing.T) {
 }
 
 func TestParentConflictNotBlamedOnDependent(t *testing.T) {
+	t.Parallel()
 	e, d := pickupRepo(t)
 	e.Workspace("base", "master", "a.txt", "base\n")
 	e.Workspace("parent", "base", "a.txt", "parent\n")
@@ -290,6 +304,7 @@ func TestParentConflictNotBlamedOnDependent(t *testing.T) {
 }
 
 func TestRepoWithoutPickupStillBlocksDeadAgents(t *testing.T) {
+	t.Parallel()
 	e, d := pickupRepo(t)
 	e.JJ("config", "unset", "--repo", "ai-ws.pickup")
 	d.CheckAgents()
@@ -302,6 +317,7 @@ func TestRepoWithoutPickupStillBlocksDeadAgents(t *testing.T) {
 }
 
 func TestFollowsPRAfterWorkspaceGone(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	if err := e.Repo().Remove("w1"); err != nil {
 		t.Fatal(err)
@@ -324,6 +340,7 @@ func TestFollowsPRAfterWorkspaceGone(t *testing.T) {
 }
 
 func TestLandsQueuedBookmarks(t *testing.T) {
+	t.Parallel()
 	e := testrepo.New(t)
 	e.Workspace("w1", "master", "w1.txt", "one\n")
 	e.Tab("w1", "idle")
@@ -341,6 +358,7 @@ func TestLandsQueuedBookmarks(t *testing.T) {
 }
 
 func TestPruneAllCleansUpMergedPR(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	if err := e.Store.SaveRepo(e.Root); err != nil {
 		t.Fatal(err)
@@ -353,6 +371,7 @@ func TestPruneAllCleansUpMergedPR(t *testing.T) {
 }
 
 func TestPruneAllKeepsBookmarklessWorkspace(t *testing.T) {
+	t.Parallel()
 	e := testrepo.New(t)
 	e.JJ("workspace", "add", "--name", "fresh", e.WS("fresh"))
 	if err := e.Store.SaveRepo(e.Root); err != nil {
@@ -365,6 +384,7 @@ func TestPruneAllKeepsBookmarklessWorkspace(t *testing.T) {
 }
 
 func TestMergeRemovesWorkspaceAtOnce(t *testing.T) {
+	t.Parallel()
 	e, d := opened(t)
 	e.Tasks = []td.Task{{ID: "td-1", Status: "closed", Labels: []string{"bookmark:w1"}}}
 	e.PRs[1].State = "MERGED"

@@ -49,6 +49,7 @@ func assertNote(t *testing.T, prompt string) {
 }
 
 func TestRejectedWithLiveTabIsToldOnce(t *testing.T) {
+	t.Parallel()
 	e, d := rejectedEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
 	e.Tab("fix", "working")
@@ -75,6 +76,7 @@ func TestRejectedWithLiveTabIsToldOnce(t *testing.T) {
 }
 
 func TestRejectedAgainIsToldAgain(t *testing.T) {
+	t.Parallel()
 	e, d := rejectedEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
 	e.Tab("fix", "idle")
@@ -94,6 +96,7 @@ func TestRejectedAgainIsToldAgain(t *testing.T) {
 }
 
 func TestRejectedWithClosedTabIsBlockedNotRelaunched(t *testing.T) {
+	t.Parallel()
 	e, d := rejectedEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
 	d.CheckAgents()
@@ -118,6 +121,7 @@ func TestRejectedWithClosedTabIsBlockedNotRelaunched(t *testing.T) {
 }
 
 func TestRejectedWithEmptyTabIsBlocked(t *testing.T) {
+	t.Parallel()
 	e, d := rejectedEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
 	e.Tab("fix", "")
@@ -131,6 +135,7 @@ func TestRejectedWithEmptyTabIsBlocked(t *testing.T) {
 }
 
 func TestRestartedRejectedTaskResumesWithItsReviewNote(t *testing.T) {
+	t.Parallel()
 	e, d := rejectedEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
 	if err := e.Store.SaveSession(e.Root, "td-1", state.Session{Harness: "claude", ID: "abc"}); err != nil {
@@ -152,6 +157,7 @@ func TestRestartedRejectedTaskResumesWithItsReviewNote(t *testing.T) {
 }
 
 func TestRejectedInOtherRepoIsToldThere(t *testing.T) {
+	t.Parallel()
 	e, d := rejectedEnv(t)
 	e.Sh(e.Base, "jj", "git", "init", "other")
 	other := filepath.Join(e.Base, "other")
@@ -168,6 +174,7 @@ func TestRejectedInOtherRepoIsToldThere(t *testing.T) {
 }
 
 func TestLaunchedTaskNotYetStartedIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Workspace("fix", "master", "f.txt", "f\n")
 	e.Tab("fix", "idle")
@@ -182,6 +189,7 @@ func TestLaunchedTaskNotYetStartedIsLeftAlone(t *testing.T) {
 }
 
 func TestRejectionNeedsTdsRejectLog(t *testing.T) {
+	t.Parallel()
 	task := spec("td-1", "Fix", "open", "P2", "bookmark:fix")
 	for msg, want := range map[string]bool{
 		"Rejected":                true,
@@ -198,6 +206,7 @@ func TestRejectionNeedsTdsRejectLog(t *testing.T) {
 }
 
 func TestRejectedWithoutPickupIsToldButNotRelaunched(t *testing.T) {
+	t.Parallel()
 	e, d := rejectedEnv(t)
 	e.JJ("config", "unset", "--repo", "ai-ws.pickup")
 	e.Workspace("fix", "master", "f.txt", "f\n")

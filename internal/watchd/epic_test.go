@@ -27,8 +27,6 @@ func child(id, status, bookmark string) td.Task {
 // tab.
 func epicEnv(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HERDR_AGENT", "claude")
 	e := testrepo.New(t)
 	if err := e.Store.SaveRepo(e.Repo().Root); err != nil {
 		t.Fatal(err)
@@ -81,6 +79,7 @@ func gapped(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 }
 
 func TestEpicValidatesOnTopOfStackOnceEveryTaskIsInReview(t *testing.T) {
+	t.Parallel()
 	e, d := epicEnv(t)
 	d.CheckAgents()
 	if got := epicTabs(e, epicTab); len(got) != 0 {
@@ -107,6 +106,7 @@ func TestEpicValidatesOnTopOfStackOnceEveryTaskIsInReview(t *testing.T) {
 }
 
 func TestEpicNotValidatedWithoutAcceptanceCriteria(t *testing.T) {
+	t.Parallel()
 	e, d := epicEnv(t)
 	e.Tasks[0].Acceptance = ""
 	setStatus(e, "td-2", "in_review")
@@ -117,6 +117,7 @@ func TestEpicNotValidatedWithoutAcceptanceCriteria(t *testing.T) {
 }
 
 func TestEpicOnSeparateBranchesIsToldOnce(t *testing.T) {
+	t.Parallel()
 	e, d := epicEnv(t)
 	e.Workspace("c", "master", "c1.txt", "c\n")
 	e.Tasks = append(e.Tasks, child("td-3", "in_review", "c"))
@@ -132,6 +133,7 @@ func TestEpicOnSeparateBranchesIsToldOnce(t *testing.T) {
 }
 
 func TestEpicPassClearsAndIsNotRevalidated(t *testing.T) {
+	t.Parallel()
 	e, d := epicEnv(t)
 	setStatus(e, "td-2", "in_review")
 	d.CheckAgents()
@@ -155,6 +157,7 @@ func TestEpicPassClearsAndIsNotRevalidated(t *testing.T) {
 }
 
 func TestEpicGapBlocksAndWaitsForSteering(t *testing.T) {
+	t.Parallel()
 	e, d := gapped(t)
 	if taskStatus(e, "td-e") != "blocked" {
 		t.Fatalf("epic = %s", taskStatus(e, "td-e"))
@@ -175,6 +178,7 @@ func TestEpicGapBlocksAndWaitsForSteering(t *testing.T) {
 }
 
 func TestEpicSteeredNeedsSpecifiedFixTasks(t *testing.T) {
+	t.Parallel()
 	e, _ := gapped(t)
 	if err := e.Repo().Steered(tdIn(e), nil, "td-e"); err == nil || !strings.Contains(err.Error(), "no open fix tasks") {
 		t.Fatalf("steered without fixes: %v", err)
@@ -191,6 +195,7 @@ func TestEpicSteeredNeedsSpecifiedFixTasks(t *testing.T) {
 }
 
 func TestEpicRevalidatesOnceFixTasksAreInReview(t *testing.T) {
+	t.Parallel()
 	e, d := gapped(t)
 	fix := child("td-3", "open", "")
 	fix.Labels = nil
@@ -222,6 +227,7 @@ func TestEpicRevalidatesOnceFixTasksAreInReview(t *testing.T) {
 }
 
 func TestEpicGapSessionGoneRevalidates(t *testing.T) {
+	t.Parallel()
 	e, d := gapped(t)
 	delete(e.Agents, epicTab)
 	d.CheckAgents()
@@ -237,6 +243,7 @@ func TestEpicGapSessionGoneRevalidates(t *testing.T) {
 }
 
 func TestEpicValidationStopsWhenATaskLeavesReview(t *testing.T) {
+	t.Parallel()
 	e, d := epicEnv(t)
 	setStatus(e, "td-2", "in_review")
 	d.CheckAgents()
@@ -251,6 +258,7 @@ func TestEpicValidationStopsWhenATaskLeavesReview(t *testing.T) {
 }
 
 func TestValidatingEpicTakesASlotUnlessBlocked(t *testing.T) {
+	t.Parallel()
 	epic := spec("td-e", "Epic", "open", "P2", ws.Validating)
 	epic.Type = "epic"
 	if n := watchd.Running([]td.Task{epic}); n != 1 {

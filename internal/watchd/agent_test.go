@@ -11,6 +11,10 @@ import (
 	"github.com/Buttars/kybern/internal/testrepo"
 )
 
+// ownConfig gives a test that writes config its own config dir: the
+// package's is shared by every test (TestMain).
+func ownConfig(t *testing.T) { t.Setenv("XDG_CONFIG_HOME", t.TempDir()) }
+
 // withAgents writes an ai-ws config with plan and build agents for claude.
 func withAgents(t *testing.T) {
 	t.Helper()
@@ -29,6 +33,7 @@ func paneRuns(e *testrepo.Env) []string {
 }
 
 func TestPickupStartsEachTasksAgent(t *testing.T) {
+	ownConfig(t)
 	e, d := pickupEnv(t)
 	withAgents(t)
 	e.Tasks = []td.Task{
@@ -43,6 +48,7 @@ func TestPickupStartsEachTasksAgent(t *testing.T) {
 }
 
 func TestPickupRefusesUnknownAgent(t *testing.T) {
+	ownConfig(t)
 	e, d := pickupEnv(t)
 	withAgents(t)
 	e.Tasks = []td.Task{spec("td-1", "Review it", "open", "P2", "agent:review")}

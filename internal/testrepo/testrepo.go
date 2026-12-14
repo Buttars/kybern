@@ -66,16 +66,55 @@ type Env struct {
 	Missing map[string]bool
 }
 
+// shared is set once ShareEnv has set the environment for the whole process.
+var shared bool
+
+// env writes a home and a jj config under dir and returns the variables
+// that point jj and git at them.
+func env(dir string) (map[string]string, error) {
+	home := filepath.Join(dir, "home")
+	cfg := filepath.Join(dir, "jj.toml")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(cfg, []byte("[user]\nname = \"Test\"\nemail = \"test@example.com\"\n[ui]\npaginate = \"never\"\n"), 0o644); err != nil {
+		return nil, err
+	}
+	return map[string]string{"HOME": home, "JJ_CONFIG": cfg, "GIT_CONFIG_GLOBAL": "/dev/null"}, nil
+}
+
+// ShareEnv sets, once for the whole test binary, the environment New
+// otherwise sets per test. t.Setenv rules out t.Parallel, so a package whose
+// repo tests run in parallel calls this from TestMain. It returns the
+// directory to remove after m.Run.
+func ShareEnv() (string, error) {
+	dir, err := os.MkdirTemp("", "testrepo-")
+	if err != nil {
+		return "", err
+	}
+	vars, err := env(dir)
+	if err != nil {
+		return dir, err
+	}
+	for k, v := range vars {
+		if err := os.Setenv(k, v); err != nil {
+			return dir, err
+		}
+	}
+	shared = true
+	return dir, nil
+}
+
 func New(t testing.TB) *Env {
 	t.Helper()
 	tmp := t.TempDir()
-	home := filepath.Join(tmp, "home")
-	cfg := filepath.Join(tmp, "jj.toml")
-	must(t, os.MkdirAll(home, 0o755))
-	must(t, os.WriteFile(cfg, []byte("[user]\nname = \"Test\"\nemail = \"test@example.com\"\n[ui]\npaginate = \"never\"\n"), 0o644))
-	t.Setenv("HOME", home)
-	t.Setenv("JJ_CONFIG", cfg)
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	if !shared {
+		vars, err := env(tmp)
+		must(t, err)
+		for k, v := range vars {
+			t.Setenv(k, v)
+		}
+	}
 	e := &Env{
 		t:       t,
 		Base:    filepath.Join(tmp, "src"),

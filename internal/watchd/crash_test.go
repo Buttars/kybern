@@ -206,6 +206,7 @@ func crashTest(t *testing.T, setup func(*testing.T) (*testrepo.Env, *watchd.Daem
 	}
 	for at := 1; at <= c.n; at++ {
 		t.Run(fmt.Sprintf("stopped after %d of %d", at, c.n), func(t *testing.T) {
+			t.Parallel()
 			e, d := setup(t)
 			c := &crasher{at: at}
 			c.wrap(e, d)
@@ -232,6 +233,7 @@ func checkAgents(_ *testrepo.Env, d *watchd.Daemon) { d.CheckAgents() }
 func pollAll(_ *testrepo.Env, d *watchd.Daemon)     { d.PollAll() }
 
 func TestCrashSafeDeliver(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e := testrepo.New(t)
 		e.Tab("w1", "idle")
@@ -249,6 +251,7 @@ func TestCrashSafeDeliver(t *testing.T) {
 }
 
 func TestCrashSafeLandQueued(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e := testrepo.New(t)
 		e.Workspace("w1", "master", "w1.txt", "one\n")
@@ -261,6 +264,7 @@ func TestCrashSafeLandQueued(t *testing.T) {
 }
 
 func TestCrashSafePollMerged(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := opened(t)
 		e.PRs[1].State = "MERGED"
@@ -269,6 +273,7 @@ func TestCrashSafePollMerged(t *testing.T) {
 }
 
 func TestCrashSafePollClosed(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := opened(t)
 		e.PRs[1].State = "CLOSED"
@@ -277,6 +282,7 @@ func TestCrashSafePollClosed(t *testing.T) {
 }
 
 func TestCrashSafePollReviewActivity(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := opened(t)
 		e.PRs[1].Comments = append(e.PRs[1].Comments, comment("alice", "2026-12-04T10:00:00Z", "Please rename this."))
@@ -286,6 +292,7 @@ func TestCrashSafePollReviewActivity(t *testing.T) {
 }
 
 func TestCrashSafePruneAll(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := opened(t)
 		if err := e.Store.SaveRepo(e.Root); err != nil {
@@ -297,10 +304,12 @@ func TestCrashSafePruneAll(t *testing.T) {
 }
 
 func TestCrashSafeAgentGone(t *testing.T) {
+	t.Parallel()
 	crashTest(t, pickupRepo, checkAgents)
 }
 
 func TestCrashSafeRebaseConflict(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := stacked(t)
 		rewrite(e, "parent", "a.txt", "parent again\n")
@@ -309,6 +318,7 @@ func TestCrashSafeRebaseConflict(t *testing.T) {
 }
 
 func TestCrashSafeReturnToLiveAgent(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := rejectedEnv(t)
 		e.Workspace("fix", "master", "f.txt", "f\n")
@@ -318,6 +328,7 @@ func TestCrashSafeReturnToLiveAgent(t *testing.T) {
 }
 
 func TestCrashSafeReturnToGoneAgent(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := rejectedEnv(t)
 		e.Workspace("fix", "master", "f.txt", "f\n")
@@ -326,6 +337,7 @@ func TestCrashSafeReturnToGoneAgent(t *testing.T) {
 }
 
 func TestCrashSafePickup(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := pickupEnv(t)
 		e.Tasks = []td.Task{spec("td-1", "One", "open", "P1"), spec("td-2", "Two", "open", "P2")}
@@ -334,6 +346,7 @@ func TestCrashSafePickup(t *testing.T) {
 }
 
 func TestCrashSafeNeedsInfo(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := pickupEnv(t)
 		task := spec("td-1", "Vague", "open", "P2")
@@ -344,10 +357,12 @@ func TestCrashSafeNeedsInfo(t *testing.T) {
 }
 
 func TestCrashSafeValidateStart(t *testing.T) {
+	t.Parallel()
 	crashTest(t, validateEnv, checkAgents)
 }
 
 func TestCrashSafeValidateClear(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := validateEnv(t)
 		d.CheckAgents()
@@ -357,6 +372,7 @@ func TestCrashSafeValidateClear(t *testing.T) {
 }
 
 func TestCrashSafeValidateSessionGone(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := validateEnv(t)
 		d.CheckAgents()
@@ -366,6 +382,7 @@ func TestCrashSafeValidateSessionGone(t *testing.T) {
 }
 
 func TestCrashSafeEpicValidateStart(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := epicEnv(t)
 		setStatus(e, "td-2", "in_review")
@@ -374,6 +391,7 @@ func TestCrashSafeEpicValidateStart(t *testing.T) {
 }
 
 func TestCrashSafeEpicGapSessionGone(t *testing.T) {
+	t.Parallel()
 	crashTest(t, func(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 		e, d := gapped(t)
 		delete(e.Agents, epicTab)

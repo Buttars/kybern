@@ -15,8 +15,6 @@ import (
 // pickupEnv registers a pickup repo with no tasks.
 func pickupEnv(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HERDR_AGENT", "claude")
 	e := testrepo.New(t)
 	e.JJ("config", "set", "--repo", "ai-ws.pickup", "true")
 	if err := e.Store.SaveRepo(e.Repo().Root); err != nil {
@@ -42,6 +40,7 @@ func launched(e *testrepo.Env) []string {
 }
 
 func TestPickupStartsUpToMaxAgentsByPriority(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Tasks = []td.Task{
 		spec("td-3", "Low", "open", "P3"),
@@ -63,6 +62,7 @@ func TestPickupStartsUpToMaxAgentsByPriority(t *testing.T) {
 }
 
 func TestPickupOpensTabsInHerdrWorkspace(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.JJ("config", "set", "--repo", "ai-ws.herdr-workspace", "agents")
 	e.HerdrWorkspaces = map[string]string{"agents": "w9"}
@@ -74,6 +74,7 @@ func TestPickupOpensTabsInHerdrWorkspace(t *testing.T) {
 }
 
 func TestPickupMaxAgentsConfig(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.JJ("config", "set", "--repo", "ai-ws.max-agents", "1")
 	e.Tasks = []td.Task{spec("td-1", "One", "open", "P2"), spec("td-2", "Two", "open", "P2")}
@@ -84,6 +85,7 @@ func TestPickupMaxAgentsConfig(t *testing.T) {
 }
 
 func TestPickupBlockedAndInReviewDontCount(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Tab("live", "working")
 	e.Tasks = []td.Task{
@@ -100,6 +102,7 @@ func TestPickupBlockedAndInReviewDontCount(t *testing.T) {
 }
 
 func TestPickupDependentStacksOnParentInReview(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Workspace("parent", "master", "p.txt", "p\n")
 	e.Tab("parent", "working")
@@ -123,6 +126,7 @@ func TestPickupDependentStacksOnParentInReview(t *testing.T) {
 }
 
 func TestPickupLandedParentStartsOnTrunk(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Tasks = []td.Task{
 		spec("td-1", "Parent", "closed", "P2", "bookmark:landed"),
@@ -136,6 +140,7 @@ func TestPickupLandedParentStartsOnTrunk(t *testing.T) {
 }
 
 func TestPickupStacksOnTopmostParentInALine(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Workspace("a", "master", "a.txt", "a\n")
 	e.Workspace("b", "a", "b.txt", "b\n")
@@ -152,6 +157,7 @@ func TestPickupStacksOnTopmostParentInALine(t *testing.T) {
 }
 
 func TestPickupSkipsParentsOnSeparateBranches(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Workspace("a", "master", "a.txt", "a\n")
 	e.Workspace("b", "master", "b.txt", "b\n")
@@ -169,6 +175,7 @@ func TestPickupSkipsParentsOnSeparateBranches(t *testing.T) {
 }
 
 func TestPickupLabelsUnspecifiedTask(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	task := spec("td-1", "Vague", "open", "P2")
 	task.Acceptance = ""
@@ -188,6 +195,7 @@ func TestPickupLabelsUnspecifiedTask(t *testing.T) {
 }
 
 func TestPickupFailedLaunchNotRetried(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Fail["tab create"] = true
 	e.Tasks = []td.Task{spec("td-1", "One", "open", "P2")}
@@ -202,6 +210,7 @@ func TestPickupFailedLaunchNotRetried(t *testing.T) {
 }
 
 func TestPickupNotRunWhenHerdrFails(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Fail["tab list"] = true
 	e.Tasks = []td.Task{
@@ -215,6 +224,7 @@ func TestPickupNotRunWhenHerdrFails(t *testing.T) {
 }
 
 func TestPickupOpenTaskWithoutAgentFreesSlotAfterGrace(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.JJ("config", "set", "--repo", "ai-ws.max-agents", "1")
 	stranded := spec("td-1", "Stranded", "open", "P2", "bookmark:stranded")
@@ -235,6 +245,7 @@ func TestPickupOpenTaskWithoutAgentFreesSlotAfterGrace(t *testing.T) {
 }
 
 func TestPickupLateAgentGetsItsPrompt(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.LateAgents = true
 	e.Tasks = []td.Task{spec("td-1", "One", "open", "P2")}
@@ -253,6 +264,7 @@ func TestPickupLateAgentGetsItsPrompt(t *testing.T) {
 }
 
 func TestPickupLaunchFailureBeforeLabelSkipsToNext(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.Fail["td show td-1"] = true
 	e.Tasks = []td.Task{spec("td-1", "Broken", "open", "P1"), spec("td-2", "Fine", "open", "P2")}
@@ -263,6 +275,7 @@ func TestPickupLaunchFailureBeforeLabelSkipsToNext(t *testing.T) {
 }
 
 func TestPickupSkipsDependentOfUnusableParentInReview(t *testing.T) {
+	t.Parallel()
 	for name, labels := range map[string][]string{
 		"no bookmark":    nil,
 		"other repo":     {"bookmark:p", "repo:other"},
@@ -284,6 +297,7 @@ func TestPickupSkipsDependentOfUnusableParentInReview(t *testing.T) {
 }
 
 func TestPickupIgnoresParentBookmarkOnTrunk(t *testing.T) {
+	t.Parallel()
 	e, d := pickupEnv(t)
 	e.JJ("bookmark", "create", "landed", "-r", "master")
 	e.Tasks = []td.Task{

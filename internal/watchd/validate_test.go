@@ -20,8 +20,6 @@ const validateTab = "ai · proj-fix-validate"
 // validation does not need it.
 func validateEnv(t *testing.T) (*testrepo.Env, *watchd.Daemon) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HERDR_AGENT", "claude")
 	e := testrepo.New(t)
 	if err := e.Store.SaveRepo(e.Repo().Root); err != nil {
 		t.Fatal(err)
@@ -64,6 +62,7 @@ func verdict(t *testing.T, e *testrepo.Env, pass bool, text string) {
 }
 
 func TestValidateStartsOnceOnReview(t *testing.T) {
+	t.Parallel()
 	e, d := validateEnv(t)
 	// Work past the bookmark lands with it, so it is validated too.
 	e.Commit("fix", "g.txt", "g\n")
@@ -86,6 +85,7 @@ func TestValidateStartsOnceOnReview(t *testing.T) {
 }
 
 func TestValidateSkipsUnlabelledTasks(t *testing.T) {
+	t.Parallel()
 	e, d := validateEnv(t)
 	e.Tasks[0].Labels = []string{"bookmark:fix"}
 	d.CheckAgents()
@@ -95,6 +95,7 @@ func TestValidateSkipsUnlabelledTasks(t *testing.T) {
 }
 
 func TestValidatePassClearsMarkerAndWorkspace(t *testing.T) {
+	t.Parallel()
 	e, d := validateEnv(t)
 	d.CheckAgents()
 	verdict(t, e, true, "all criteria met")
@@ -128,6 +129,7 @@ func TestValidatePassClearsMarkerAndWorkspace(t *testing.T) {
 }
 
 func TestValidateFailReturnsToBuildAndRevalidates(t *testing.T) {
+	t.Parallel()
 	e, d := validateEnv(t)
 	d.CheckAgents()
 	verdict(t, e, false, "empty input crashes")
@@ -154,6 +156,7 @@ func TestValidateFailReturnsToBuildAndRevalidates(t *testing.T) {
 }
 
 func TestValidateReplacesGoneSession(t *testing.T) {
+	t.Parallel()
 	e, d := validateEnv(t)
 	d.CheckAgents()
 	delete(e.Agents, validateTab)
@@ -167,6 +170,7 @@ func TestValidateReplacesGoneSession(t *testing.T) {
 }
 
 func TestValidateStopsWhenTaskLeavesReview(t *testing.T) {
+	t.Parallel()
 	e, d := validateEnv(t)
 	d.CheckAgents()
 	e.Tasks[0].Status = "closed"
@@ -180,6 +184,7 @@ func TestValidateStopsWhenTaskLeavesReview(t *testing.T) {
 }
 
 func TestValidateWaitsForASlot(t *testing.T) {
+	t.Parallel()
 	e, d := validateEnv(t)
 	e.JJ("config", "set", "--repo", "ai-ws.max-agents", "1")
 	e.Tasks = append(e.Tasks, spec("td-2", "Other", "in_progress", "P2", "bookmark:other"))
@@ -191,6 +196,7 @@ func TestValidateWaitsForASlot(t *testing.T) {
 }
 
 func TestValidatingTakesASlot(t *testing.T) {
+	t.Parallel()
 	task := spec("td-1", "Fix", "in_review", "P2", "bookmark:fix", ws.ValidateLabel, ws.Validating)
 	if n := watchd.Running([]td.Task{task}); n != 1 {
 		t.Fatalf("Running = %d", n)
@@ -198,6 +204,7 @@ func TestValidatingTakesASlot(t *testing.T) {
 }
 
 func TestVerdictRefusedWithoutValidation(t *testing.T) {
+	t.Parallel()
 	e, _ := validateEnv(t)
 	if err := e.Repo().Verdict(td.TD{R: e.Runner(), Dir: e.Root}, "td-1", true, "ok"); err == nil {
 		t.Fatal("verdict accepted without a validation")
