@@ -301,12 +301,25 @@ func (r *Repo) allowEnv(name string) (string, error) {
 	if held != nil {
 		return EnvNote(held.Files), nil
 	}
+	direnv := usesDirenv(inUse)
 	for _, t := range inUse {
-		if _, err := r.JJ.R.Run(t.allow(r.Dir(name))); err != nil && !errors.Is(err, exec.ErrNotFound) {
-			return "", err
+		_, err := r.JJ.R.Run(t.allow(r.Dir(name)))
+		if err == nil || errors.Is(err, exec.ErrNotFound) {
+			continue
 		}
+		// direnv loads the shell itself, so devenv's allow only matters to its
+		// shell hook. The devenv first on PATH can be a flake wrapper without
+		// `allow`, as it is when Remit runs inside a direnv-loaded flake shell.
+		if direnv && t.files[0] == "devenv.nix" {
+			continue
+		}
+		return "", err
 	}
 	return "", nil
+}
+
+func usesDirenv(inUse []envTool) bool {
+	return slices.ContainsFunc(inUse, func(t envTool) bool { return t.files[0] == ".envrc" })
 }
 
 // openAgentTab opens NAME's tab and starts agent there, inside the dev shell
@@ -316,12 +329,17 @@ func (r *Repo) allowEnv(name string) (string, error) {
 // is lost to it. _DEVENV_HOOK_ACTIVATED is the hook's own guard against
 // re-entering a shell the user just left, so the hook stays out of the tab.
 // direnv loads into the tab's shell itself, so a workspace with .envrc is
-// left to it.
+// left to it, with the guard still set: an allowed devenv.nix would start the
+// hook's nested shell there too.
 func (r *Repo) openAgentTab(where herdr.Where, name, agent string, env []string, focus bool) error {
 	dir := r.Dir(name)
 	held, inUse, err := r.envCheck(name)
 	if err != nil {
 		return err
+	}
+	devenv := slices.ContainsFunc(inUse, func(t envTool) bool { return t.files[0] == "devenv.nix" })
+	if held == nil && devenv && usesDirenv(inUse) {
+		env = append(slices.Clone(env), "_DEVENV_HOOK_ACTIVATED="+dir)
 	}
 	if held == nil && len(inUse) == 1 && inUse[0].files[0] == "devenv.nix" {
 		_, err := r.JJ.R.Run(run.Cmd{Dir: dir, Name: "devenv", Args: []string{"version"}})

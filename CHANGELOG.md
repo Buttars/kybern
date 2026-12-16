@@ -58,6 +58,11 @@ will follow semver once the first one ships.
 
 ### Fixed
 
+- A session in a workspace with both `.envrc` and `devenv.nix` starts. Its tab
+  now carries devenv's hook guard, so an allowed `devenv.nix` no longer starts
+  a nested `devenv shell` that loses the session command. A failing
+  `devenv allow` no longer refuses the launch there, since direnv loads the
+  shell; it failed whenever the `devenv` on PATH was a flake wrapper.
 - A session in a workspace whose dev shell is devenv starts when devenv's
   shell hook is on. The hook started a nested `devenv shell` at the tab's first
   prompt, and the session command was lost to it. The session now runs in
