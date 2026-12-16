@@ -685,15 +685,39 @@ func TestLaunchSkipsMissingEnvTools(t *testing.T) {
 	}
 }
 
+func TestLaunchToleratesDevenvAllowFailingUnderDirenv(t *testing.T) {
+	for name, c := range map[string]struct {
+		files   []string
+		started bool
+	}{
+		"with .envrc": {[]string{".envrc", "devenv.nix"}, true},
+		"devenv only": {[]string{"devenv.nix"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := testrepo.New(t)
+			onTrunk(e, c.files...)
+			e.Fail["devenv allow"] = true
+			e.Tasks = []td.Task{spec("td-1", "Thing")}
+
+			_, err := e.Repo().Launch(td.TD{R: e.Runner(), Dir: e.Root}, ws.Launch{Task: "td-1", Harness: "claude"})
+
+			if started := len(e.Called("herdr", "tab create")) == 1; started != c.started || (err == nil) != c.started {
+				t.Fatalf("started %v, err %v", started, err)
+			}
+		})
+	}
+}
+
 func TestLaunchStartsAgentInDevenvShell(t *testing.T) {
 	for name, c := range map[string]struct {
 		files   []string
 		changed string
 		missing bool
 		wrapped bool
+		guarded bool
 	}{
-		"devenv only":    {files: []string{"devenv.nix"}, wrapped: true},
-		"with .envrc":    {files: []string{".envrc", "devenv.nix"}},
+		"devenv only":    {files: []string{"devenv.nix"}, wrapped: true, guarded: true},
+		"with .envrc":    {files: []string{".envrc", "devenv.nix"}, guarded: true},
 		"no env files":   {},
 		"devenv held":    {files: []string{"devenv.nix"}, changed: "devenv.nix"},
 		"devenv missing": {files: []string{"devenv.nix"}, missing: true},
@@ -722,7 +746,7 @@ func TestLaunchStartsAgentInDevenvShell(t *testing.T) {
 			if got := strings.Contains(runs[0], " devenv shell -- claude"); got != c.wrapped {
 				t.Fatalf("pane run = %v", runs)
 			}
-			if got := strings.Contains(tabs[0], guard); got != c.wrapped {
+			if got := strings.Contains(tabs[0], guard); got != c.guarded {
 				t.Fatalf("tab create = %v", tabs)
 			}
 		})
